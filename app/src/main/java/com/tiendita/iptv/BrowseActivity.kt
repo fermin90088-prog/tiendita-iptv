@@ -4,53 +4,155 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.Button
+import android.view.ViewOutlineProvider
+import android.view.inputmethod.EditorInfo
+import android.widget.BaseAdapter
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 
+private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
 class BrowseActivity : Activity() {
     private var modo = 0
     private lateinit var listaCats: ListView
-    private lateinit var listaItems: ListView
+    private lateinit var grid: GridView
     private lateinit var estado: TextView
     private lateinit var buscar: EditText
+    private val chips = ArrayList<TextView>()
     private var cats: List<Item> = emptyList()
     private var items: List<Item> = emptyList()
+    private lateinit var adCats: CatsAdapter
+    private lateinit var adItems: ItemsAdapter
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    inner class Adaptador(datos: List<String>) :
-        ArrayAdapter<String>(this@BrowseActivity, android.R.layout.simple_list_item_1, datos) {
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val v = super.getView(position, convertView, parent) as TextView
-            v.setTextColor(Color.WHITE)
-            v.textSize = 18f
-            v.setPadding(dp(12), dp(10), dp(12), dp(10))
-            return v
+    inner class CatsAdapter : BaseAdapter() {
+        var datos: List<Item> = emptyList()
+        var sel = -1
+        override fun getCount(): Int = datos.size
+        override fun getItem(p: Int): Any = datos[p]
+        override fun getItemId(p: Int): Long = p.toLong()
+        override fun getView(p: Int, v: View?, parent: ViewGroup): View {
+            val t = (v as? TextView) ?: TextView(this@BrowseActivity)
+            t.text = datos[p].name
+            t.textSize = 17f
+            t.maxLines = 1
+            t.ellipsize = TextUtils.TruncateAt.END
+            t.setPadding(dp(16), dp(12), dp(16), dp(12))
+            t.setTextColor(if (p == sel) Color.parseColor("#FF4D8D") else Color.WHITE)
+            t.typeface = if (p == sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            return t
         }
     }
 
-    private fun lista(): ListView {
-        val lv = ListView(this)
-        lv.selector = ColorDrawable(Color.parseColor("#66E50914"))
-        lv.dividerHeight = 0
-        lv.isFocusable = true
-        return lv
+    inner class Fila(val raiz: LinearLayout, val img: ImageView, val titulo: TextView, val badge: TextView)
+
+    inner class ItemsAdapter : BaseAdapter() {
+        var datos: List<Item> = emptyList()
+        override fun getCount(): Int = datos.size
+        override fun getItem(p: Int): Any = datos[p]
+        override fun getItemId(p: Int): Long = p.toLong()
+        override fun getView(p: Int, v: View?, parent: ViewGroup): View {
+            val f: Fila
+            if (v == null) {
+                val ctx = this@BrowseActivity
+                val raiz = LinearLayout(ctx)
+                raiz.orientation = LinearLayout.VERTICAL
+                raiz.setPadding(dp(6), dp(6), dp(6), dp(6))
+
+                val marco = FrameLayout(ctx)
+                val img = ImageView(ctx)
+                img.setBackgroundResource(R.drawable.poster_bg)
+                img.outlineProvider = ViewOutlineProvider.BACKGROUND
+                img.clipToOutline = true
+                marco.addView(img, FrameLayout.LayoutParams(MATCH, dp(100)))
+
+                val badge = TextView(ctx)
+                badge.setTextColor(Color.parseColor("#FFC83D"))
+                badge.textSize = 12f
+                badge.typeface = Typeface.DEFAULT_BOLD
+                badge.setBackgroundResource(R.drawable.badge_bg)
+                badge.setPadding(dp(6), dp(2), dp(6), dp(2))
+                val lpb = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
+                lpb.setMargins(0, dp(6), dp(6), 0)
+                marco.addView(badge, lpb)
+                raiz.addView(marco, LinearLayout.LayoutParams(MATCH, WRAP))
+
+                val titulo = TextView(ctx)
+                titulo.setTextColor(Color.WHITE)
+                titulo.textSize = 13f
+                titulo.maxLines = 2
+                titulo.ellipsize = TextUtils.TruncateAt.END
+                titulo.setPadding(dp(2), dp(6), dp(2), 0)
+                raiz.addView(titulo, LinearLayout.LayoutParams(MATCH, WRAP))
+
+                f = Fila(raiz, img, titulo, badge)
+                raiz.tag = f
+            } else {
+                f = v.tag as Fila
+            }
+
+            val x = datos[p]
+            val poster = modo != 0
+            val lp = f.img.layoutParams
+            lp.height = if (poster) dp(210) else dp(92)
+            f.img.layoutParams = lp
+            f.titulo.text = x.name
+
+            val rating = x.extra.toDoubleOrNull()
+            if (poster && rating != null && rating > 0) {
+                f.badge.visibility = View.VISIBLE
+                f.badge.text = "★ " + x.extra.take(3)
+            } else {
+                f.badge.visibility = View.GONE
+            }
+
+            if (x.img.isEmpty()) {
+                f.img.tag = null
+                f.img.scaleType = ImageView.ScaleType.FIT_CENTER
+                f.img.setPadding(dp(28), dp(16), dp(28), dp(16))
+                f.img.setImageResource(R.drawable.marca)
+                f.img.alpha = 0.3f
+            } else {
+                f.img.alpha = 1f
+                f.img.scaleType = if (poster) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                val pad = if (poster) 0 else dp(10)
+                f.img.setPadding(pad, pad, pad, pad)
+                Imagenes.cargar(f.img, x.img, 300)
+            }
+            return f.raiz
+        }
     }
 
-    private fun boton(texto: String, accion: () -> Unit): Button {
-        val bt = Button(this)
-        bt.text = texto
-        bt.setOnClickListener { accion() }
-        return bt
+    private fun chip(texto: String, accion: () -> Unit): TextView {
+        val t = TextView(this)
+        t.text = texto
+        t.setTextColor(Color.WHITE)
+        t.textSize = 16f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.gravity = Gravity.CENTER
+        t.setPadding(dp(18), dp(9), dp(18), dp(9))
+        t.setBackgroundResource(R.drawable.chip)
+        t.isFocusable = true
+        t.isClickable = true
+        t.setOnClickListener { accion() }
+        val lp = LinearLayout.LayoutParams(WRAP, WRAP)
+        lp.setMargins(dp(4), 0, dp(4), 0)
+        t.layoutParams = lp
+        return t
     }
 
     override fun onCreate(b: Bundle?) {
@@ -63,86 +165,150 @@ class BrowseActivity : Activity() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Color.parseColor("#101820"))
-        root.setPadding(dp(16), dp(8), dp(16), dp(8))
+        root.setBackgroundResource(R.drawable.fondo_app)
+        root.setPadding(dp(24), dp(12), dp(24), dp(8))
 
-        val barra = LinearLayout(this)
-        barra.orientation = LinearLayout.HORIZONTAL
-        barra.addView(boton("TV en vivo") { cambiar(0) })
-        barra.addView(boton("Películas") { cambiar(1) })
-        barra.addView(boton("Series") { cambiar(2) })
+        val cab = LinearLayout(this)
+        cab.orientation = LinearLayout.HORIZONTAL
+        cab.gravity = Gravity.CENTER_VERTICAL
+
+        val m = ImageView(this)
+        m.setImageResource(R.drawable.marca)
+        cab.addView(m, LinearLayout.LayoutParams(dp(46), dp(46)))
+
+        val n = ImageView(this)
+        n.setImageResource(R.drawable.nombre)
+        val lpn = LinearLayout.LayoutParams(dp(150), dp(30))
+        lpn.setMargins(dp(10), 0, dp(20), 0)
+        cab.addView(n, lpn)
+
+        chips.add(chip("TV en vivo") { cambiar(0) })
+        chips.add(chip("Películas") { cambiar(1) })
+        chips.add(chip("Series") { cambiar(2) })
+        for (c in chips) cab.addView(c)
 
         buscar = EditText(this)
         buscar.hint = "Buscar..."
         buscar.setSingleLine(true)
+        buscar.textSize = 16f
         buscar.setTextColor(Color.WHITE)
-        buscar.setHintTextColor(Color.GRAY)
-        buscar.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-        barra.addView(buscar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        buscar.setHintTextColor(Color.parseColor("#88FFFFFF"))
+        buscar.setBackgroundResource(R.drawable.campo)
+        buscar.setPadding(dp(16), dp(8), dp(16), dp(8))
+        buscar.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        val lps = LinearLayout.LayoutParams(0, WRAP, 1f)
+        lps.setMargins(dp(12), 0, dp(12), 0)
+        cab.addView(buscar, lps)
 
-        barra.addView(boton("Salir") {
+        cab.addView(chip("Salir") {
             Api.logout(this)
             startActivity(Intent(this, MainActivity::class.java))
             finish()
         })
-        root.addView(barra)
+        root.addView(cab, LinearLayout.LayoutParams(MATCH, WRAP))
 
         val cuerpo = LinearLayout(this)
         cuerpo.orientation = LinearLayout.HORIZONTAL
-        listaCats = lista()
-        listaItems = lista()
-        cuerpo.addView(listaCats, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        cuerpo.addView(listaItems, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2f))
-        root.addView(cuerpo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val lpc = LinearLayout.LayoutParams(MATCH, 0, 1f)
+        lpc.topMargin = dp(12)
+        root.addView(cuerpo, lpc)
+
+        adCats = CatsAdapter()
+        listaCats = ListView(this)
+        listaCats.setBackgroundResource(R.drawable.panel)
+        listaCats.setSelector(getDrawable(R.drawable.fila_sel))
+        listaCats.dividerHeight = 0
+        listaCats.setPadding(dp(6), dp(6), dp(6), dp(6))
+        listaCats.clipToPadding = false
+        listaCats.adapter = adCats
+        cuerpo.addView(listaCats, LinearLayout.LayoutParams(dp(250), MATCH))
+
+        adItems = ItemsAdapter()
+        grid = GridView(this)
+        grid.setNumColumns(GridView.AUTO_FIT)
+        grid.setColumnWidth(dp(150))
+        grid.setHorizontalSpacing(dp(6))
+        grid.setVerticalSpacing(dp(6))
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH)
+        grid.setSelector(getDrawable(R.drawable.tarjeta_sel))
+        grid.setDrawSelectorOnTop(true)
+        grid.clipToPadding = false
+        grid.setPadding(dp(10), dp(4), dp(4), dp(4))
+        grid.adapter = adItems
+        cuerpo.addView(grid, LinearLayout.LayoutParams(0, MATCH, 1f))
 
         estado = TextView(this)
-        estado.setTextColor(Color.LTGRAY)
-        estado.textSize = 14f
-        estado.setPadding(dp(8), dp(4), dp(8), dp(4))
-        root.addView(estado)
+        estado.setTextColor(Color.parseColor("#99FFFFFF"))
+        estado.textSize = 13f
+        estado.setPadding(dp(8), dp(4), dp(8), 0)
+        root.addView(estado, LinearLayout.LayoutParams(MATCH, WRAP))
 
         setContentView(root)
 
         listaCats.setOnItemClickListener { _, _, pos, _ ->
-            if (pos < cats.size) cargarItems(cats[pos].id, null)
+            if (pos < cats.size) {
+                adCats.sel = pos
+                adCats.notifyDataSetChanged()
+                cargarItems(cats[pos].id, null, true)
+            }
         }
-        listaItems.setOnItemClickListener { _, _, pos, _ ->
-            if (pos < items.size) abrir(items[pos])
+        grid.setOnItemClickListener { _, _, pos, _ ->
+            if (pos < items.size) abrir(items[pos], pos)
         }
         buscar.setOnEditorActionListener { _, _, _ ->
             val t = buscar.text.toString().trim()
-            if (t.length >= 2) cargarItems(null, t)
+            if (t.length >= 2) {
+                adCats.sel = -1
+                adCats.notifyDataSetChanged()
+                cargarItems(null, t, true)
+            }
             true
         }
 
+        refrescarChips()
         cargarCats()
     }
 
-    private fun cambiar(m: Int) {
-        modo = m
+    private fun refrescarChips() {
+        for (i in 0 until 3) chips[i].isSelected = (i == modo)
+    }
+
+    private fun cambiar(nuevo: Int) {
+        modo = nuevo
+        buscar.setText("")
+        refrescarChips()
         cargarCats()
     }
 
     private fun cargarCats() {
         estado.text = "Cargando categorías..."
-        listaCats.adapter = Adaptador(emptyList())
-        listaItems.adapter = Adaptador(emptyList())
         cats = emptyList()
         items = emptyList()
+        adCats.datos = cats
+        adCats.sel = -1
+        adCats.notifyDataSetChanged()
+        adItems.datos = items
+        adItems.notifyDataSetChanged()
         val m = modo
         Thread {
             val c = Api.categorias(m)
             runOnUiThread {
                 if (isFinishing || m != modo) return@runOnUiThread
                 cats = c
-                listaCats.adapter = Adaptador(c.map { it.name })
-                estado.text = if (c.isEmpty()) "No se pudieron cargar las categorías" else "Elige una categoría"
-                if (c.isNotEmpty()) listaCats.requestFocus()
+                adCats.datos = c
+                adCats.sel = if (c.isEmpty()) -1 else 0
+                adCats.notifyDataSetChanged()
+                if (c.isEmpty()) {
+                    estado.text = "No se pudieron cargar las categorías"
+                } else {
+                    cargarItems(c[0].id, null, false)
+                    listaCats.requestFocus()
+                }
             }
         }.start()
     }
 
-    private fun cargarItems(cat: String?, filtro: String?) {
+    private fun cargarItems(cat: String?, filtro: String?, enfocar: Boolean) {
         estado.text = "Cargando..."
         val m = modo
         Thread {
@@ -155,17 +321,23 @@ class BrowseActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || m != modo) return@runOnUiThread
                 items = res
-                listaItems.adapter = Adaptador(res.map { it.name })
+                adItems.datos = res
+                adItems.notifyDataSetChanged()
+                grid.setSelection(0)
                 estado.text = if (res.isEmpty()) "No hay resultados" else res.size.toString() + " resultados"
-                if (res.isNotEmpty()) listaItems.requestFocus()
+                if (enfocar && res.isNotEmpty()) grid.requestFocus()
             }
         }.start()
     }
 
-    private fun abrir(x: Item) {
+    private fun abrir(x: Item, pos: Int) {
         when (modo) {
-            0 -> reproducir(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), x.name)
-            1 -> reproducir(Api.urlVod(x.id, x.ext), null, x.name)
+            0 -> {
+                Api.cola = items
+                Api.pos = pos
+                reproducir(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), x.name, true)
+            }
+            1 -> reproducir(Api.urlVod(x.id, x.ext), null, x.name, false)
             else -> episodios(x)
         }
     }
@@ -184,17 +356,18 @@ class BrowseActivity : Activity() {
                 val nombres = e.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this)
                     .setTitle(s.name)
-                    .setItems(nombres) { _, i -> reproducir(Api.urlSerie(e[i].id, e[i].ext), null, e[i].name) }
+                    .setItems(nombres) { _, i -> reproducir(Api.urlSerie(e[i].id, e[i].ext), null, e[i].name, false) }
                     .show()
             }
         }.start()
     }
 
-    private fun reproducir(url: String, alt: String?, titulo: String) {
+    private fun reproducir(url: String, alt: String?, titulo: String, vivo: Boolean) {
         val i = Intent(this, PlayerActivity::class.java)
         i.putExtra("url", url)
         i.putExtra("alt", alt)
         i.putExtra("titulo", titulo)
+        i.putExtra("vivo", vivo)
         startActivity(i)
     }
 }

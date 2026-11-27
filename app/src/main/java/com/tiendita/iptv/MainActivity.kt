@@ -3,13 +3,18 @@ package com.tiendita.iptv
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -20,64 +25,90 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun campo(pista: String, password: Boolean): EditText {
+        val e = EditText(this)
+        e.hint = pista
+        e.setSingleLine(true)
+        e.textSize = 18f
+        e.setTextColor(Color.WHITE)
+        e.setHintTextColor(Color.parseColor("#88FFFFFF"))
+        e.setBackgroundResource(R.drawable.campo)
+        e.setPadding(dp(18), dp(14), dp(18), dp(14))
+        if (password) {
+            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            e.imeOptions = EditorInfo.IME_ACTION_DONE
+        } else {
+            e.imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(12)
+        e.layoutParams = lp
+        return e
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+
+        val scroll = ScrollView(this)
+        scroll.isFillViewport = true
+        scroll.setBackgroundResource(R.drawable.fondo_app)
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER
-        root.setBackgroundColor(Color.parseColor("#101820"))
-        root.setPadding(dp(32), dp(24), dp(32), dp(24))
+        root.setPadding(dp(16), dp(16), dp(16), dp(16))
+        scroll.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        val titulo = TextView(this)
-        titulo.text = "IPTV La Tiendita de Fer"
-        titulo.setTextColor(Color.WHITE)
-        titulo.textSize = 30f
-        titulo.gravity = Gravity.CENTER
-        titulo.setPadding(0, 0, 0, dp(8))
-        root.addView(titulo)
+        val ancho = Math.min(dp(460), resources.displayMetrics.widthPixels - dp(32))
+        val tarjeta = LinearLayout(this)
+        tarjeta.orientation = LinearLayout.VERTICAL
+        tarjeta.gravity = Gravity.CENTER_HORIZONTAL
+        tarjeta.setBackgroundResource(R.drawable.panel)
+        tarjeta.setPadding(dp(28), dp(28), dp(28), dp(28))
+        root.addView(tarjeta, LinearLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val marca = ImageView(this)
+        marca.setImageResource(R.drawable.marca)
+        tarjeta.addView(marca, LinearLayout.LayoutParams(dp(110), dp(110)))
+
+        val nombre = ImageView(this)
+        nombre.setImageResource(R.drawable.nombre)
+        val lpn = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lpn.topMargin = dp(8)
+        tarjeta.addView(nombre, lpn)
 
         val sub = TextView(this)
         sub.text = "Entra con tu usuario y contraseña de IPTV"
-        sub.setTextColor(Color.LTGRAY)
-        sub.textSize = 16f
+        sub.setTextColor(Color.parseColor("#B3FFFFFF"))
+        sub.textSize = 15f
         sub.gravity = Gravity.CENTER
-        sub.setPadding(0, 0, 0, dp(24))
-        root.addView(sub)
+        sub.setPadding(0, dp(16), 0, dp(8))
+        tarjeta.addView(sub)
 
-        val form = LinearLayout(this)
-        form.orientation = LinearLayout.VERTICAL
-        root.addView(form, LinearLayout.LayoutParams(dp(420), LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        usuario = EditText(this)
-        usuario.hint = "Usuario"
-        usuario.setSingleLine(true)
-        usuario.setTextColor(Color.WHITE)
-        usuario.setHintTextColor(Color.GRAY)
-        usuario.imeOptions = EditorInfo.IME_ACTION_NEXT
-        form.addView(usuario)
-
-        clave = EditText(this)
-        clave.hint = "Contraseña"
-        clave.setSingleLine(true)
-        clave.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        clave.setTextColor(Color.WHITE)
-        clave.setHintTextColor(Color.GRAY)
-        clave.imeOptions = EditorInfo.IME_ACTION_DONE
-        form.addView(clave)
+        usuario = campo("Usuario", false)
+        clave = campo("Contraseña", true)
+        tarjeta.addView(usuario)
+        tarjeta.addView(clave)
 
         boton = Button(this)
         boton.text = "ENTRAR"
-        form.addView(boton)
+        boton.textSize = 18f
+        boton.typeface = Typeface.DEFAULT_BOLD
+        boton.setTextColor(Color.WHITE)
+        boton.setBackgroundResource(R.drawable.boton)
+        boton.stateListAnimator = null
+        val lpb = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
+        lpb.topMargin = dp(22)
+        tarjeta.addView(boton, lpb)
 
         estado = TextView(this)
         estado.setTextColor(Color.LTGRAY)
-        estado.textSize = 16f
+        estado.textSize = 15f
         estado.gravity = Gravity.CENTER
         estado.setPadding(0, dp(16), 0, 0)
-        form.addView(estado)
+        tarjeta.addView(estado)
 
-        setContentView(root)
+        setContentView(scroll)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
         clave.setOnEditorActionListener { _, _, _ ->
@@ -96,7 +127,7 @@ class MainActivity : Activity() {
     }
 
     private fun mostrar(t: String) {
-        estado.setTextColor(Color.parseColor("#FF6B6B"))
+        estado.setTextColor(Color.parseColor("#FF6B8B"))
         estado.text = t
         boton.isEnabled = true
     }

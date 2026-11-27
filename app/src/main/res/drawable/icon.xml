@@ -1,9 +1,10 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="96dp"
-    android:height="96dp"
-    android:viewportWidth="96"
-    android:viewportHeight="96">
-    <path android:fillColor="#101820" android:pathData="M0,0h96v96h-96z" />
-    <path android:fillColor="#E50914" android:pathData="M10,70h76v10h-76z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M36,20 L68,42 L36,64 Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="192dp" android:height="192dp" />
+            <gradient android:angle="315" android:startColor="#4338CA" android:centerColor="#9333EA" android:endColor="#DB2777" />
+            <corners android:radius="38dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/marca" android:left="14dp" android:top="14dp" android:right="14dp" android:bottom="14dp" />
+</layer-list>

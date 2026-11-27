@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-class Item(val id: String, val name: String, val ext: String)
+class Item(val id: String, val name: String, val ext: String, val img: String = "", val extra: String = "")
 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
@@ -17,6 +17,10 @@ object Api {
     var base = ""
     var user = ""
     var pass = ""
+
+    // Canales de la categoria abierta, para cambiar de canal en el reproductor
+    var cola: List<Item> = emptyList()
+    var pos = 0
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -112,7 +116,8 @@ object Api {
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
             val id = if (modo == 2) o.optString("series_id") else o.optString("stream_id")
-            out.add(Item(id, o.optString("name"), o.optString("container_extension", "mp4")))
+            val img = if (modo == 2) o.optString("cover") else o.optString("stream_icon")
+            out.add(Item(id, o.optString("name"), o.optString("container_extension", "mp4"), img, o.optString("rating")))
         }
         return out
     }

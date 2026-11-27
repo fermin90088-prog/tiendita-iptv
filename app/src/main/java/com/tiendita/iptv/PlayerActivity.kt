@@ -1,8 +1,17 @@
 package com.tiendita.iptv
 
 import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -15,6 +24,13 @@ import androidx.media3.ui.PlayerView
 class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var alt: String? = null
+    private var vivo = false
+    private lateinit var vista: PlayerView
+    private lateinit var titulo: TextView
+    private val h = Handler(Looper.getMainLooper())
+    private val ocultar = Runnable { titulo.visibility = View.GONE }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -24,10 +40,28 @@ class PlayerActivity : Activity() {
             finish()
             return
         }
-        alt = intent.getStringExtra("alt")
+        vivo = intent.getBooleanExtra("vivo", false)
 
-        val vista = PlayerView(this)
-        setContentView(vista)
+        val raiz = FrameLayout(this)
+        raiz.setBackgroundColor(Color.BLACK)
+        vista = PlayerView(this)
+        vista.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+        raiz.addView(vista, FrameLayout.LayoutParams(-1, -1))
+
+        titulo = TextView(this)
+        titulo.setTextColor(Color.WHITE)
+        titulo.textSize = 24f
+        titulo.typeface = Typeface.DEFAULT_BOLD
+        titulo.setBackgroundResource(R.drawable.titulo_bg)
+        titulo.setPadding(dp(32), dp(20), dp(32), dp(48))
+        titulo.visibility = View.GONE
+        raiz.addView(titulo, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        setContentView(raiz)
+
+        vista.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+            h.removeCallbacks(ocultar)
+            titulo.visibility = if (v == View.VISIBLE) View.VISIBLE else View.GONE
+        })
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
@@ -54,9 +88,49 @@ class PlayerActivity : Activity() {
             }
         })
 
+        iniciar(url, intent.getStringExtra("alt"), intent.getStringExtra("titulo") ?: "")
+    }
+
+    private fun iniciar(url: String, alt2: String?, nombre: String) {
+        alt = alt2
+        titulo.text = nombre
+        titulo.visibility = View.VISIBLE
+        h.removeCallbacks(ocultar)
+        h.postDelayed(ocultar, 4000)
+        val p = player ?: return
         p.setMediaItem(MediaItem.fromUri(url))
         p.prepare()
         p.playWhenReady = true
+    }
+
+    private fun canal(i: Int) {
+        val lista = Api.cola
+        if (lista.isEmpty()) return
+        var n = i
+        if (n < 0) n = lista.size - 1
+        if (n >= lista.size) n = 0
+        Api.pos = n
+        val x = lista[n]
+        iniciar(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), (n + 1).toString() + "  " + x.name)
+    }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (vivo && e.action == KeyEvent.ACTION_DOWN) {
+            val k = e.keyCode
+            val sube = k == KeyEvent.KEYCODE_CHANNEL_UP || k == KeyEvent.KEYCODE_PAGE_UP ||
+                (k == KeyEvent.KEYCODE_DPAD_UP && !vista.isControllerFullyVisible)
+            val baja = k == KeyEvent.KEYCODE_CHANNEL_DOWN || k == KeyEvent.KEYCODE_PAGE_DOWN ||
+                (k == KeyEvent.KEYCODE_DPAD_DOWN && !vista.isControllerFullyVisible)
+            if (sube) {
+                canal(Api.pos + 1)
+                return true
+            }
+            if (baja) {
+                canal(Api.pos - 1)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(e)
     }
 
     override fun onStop() {
@@ -66,6 +140,7 @@ class PlayerActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        h.removeCallbacks(ocultar)
         player?.release()
         player = null
     }
