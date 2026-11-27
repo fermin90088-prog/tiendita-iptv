@@ -16,6 +16,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -32,6 +33,8 @@ class BrowseActivity : Activity() {
     private lateinit var estado: TextView
     private lateinit var buscar: EditText
     private val chips = ArrayList<TextView>()
+    private lateinit var scrollCats: HorizontalScrollView
+    private lateinit var filaCats: LinearLayout
     private var cats: List<Item> = emptyList()
     private var items: List<Item> = emptyList()
     private lateinit var adCats: CatsAdapter
@@ -207,6 +210,15 @@ class BrowseActivity : Activity() {
         })
         root.addView(cab, LinearLayout.LayoutParams(MATCH, WRAP))
 
+        scrollCats = HorizontalScrollView(this)
+        scrollCats.isHorizontalScrollBarEnabled = false
+        filaCats = LinearLayout(this)
+        filaCats.orientation = LinearLayout.HORIZONTAL
+        scrollCats.addView(filaCats, FrameLayout.LayoutParams(WRAP, WRAP))
+        val lpsc = LinearLayout.LayoutParams(MATCH, WRAP)
+        lpsc.topMargin = dp(10)
+        root.addView(scrollCats, lpsc)
+
         val cuerpo = LinearLayout(this)
         cuerpo.orientation = LinearLayout.HORIZONTAL
         val lpc = LinearLayout.LayoutParams(MATCH, 0, 1f)
@@ -258,6 +270,7 @@ class BrowseActivity : Activity() {
         buscar.setOnEditorActionListener { _, _, _ ->
             val t = buscar.text.toString().trim()
             if (t.length >= 2) {
+                for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = false
                 adCats.sel = -1
                 adCats.notifyDataSetChanged()
                 cargarItems(null, t, true)
@@ -271,6 +284,8 @@ class BrowseActivity : Activity() {
 
     private fun refrescarChips() {
         for (i in 0 until 3) chips[i].isSelected = (i == modo)
+        listaCats.visibility = if (modo == 0) View.VISIBLE else View.GONE
+        scrollCats.visibility = if (modo == 0) View.GONE else View.VISIBLE
     }
 
     private fun cambiar(nuevo: Int) {
@@ -289,6 +304,7 @@ class BrowseActivity : Activity() {
         adCats.notifyDataSetChanged()
         adItems.datos = items
         adItems.notifyDataSetChanged()
+        filaCats.removeAllViews()
         val m = modo
         Thread {
             val c = Api.categorias(m)
@@ -301,18 +317,19 @@ class BrowseActivity : Activity() {
                 if (c.isEmpty()) {
                     estado.text = "No se pudieron cargar las categorías"
                 } else {
-                    cargarItems(c[0].id, null, false)
-                    listaCats.requestFocus()
+                    cargarItems(c[0].id, null, false, 0)
+                    if (m == 0) listaCats.requestFocus() else armarChipsCats(c)
                 }
             }
         }.start()
     }
 
-    private fun cargarItems(cat: String?, filtro: String?, enfocar: Boolean) {
+    private fun cargarItems(cat: String?, filtro: String?, enfocar: Boolean, limite: Int = 0) {
         estado.text = "Cargando..."
         val m = modo
         Thread {
             var r = Api.items(m, cat)
+            if (limite > 0) r = r.take(limite)
             if (filtro != null) {
                 val f = filtro.lowercase()
                 r = r.filter { it.name.lowercase().contains(f) }.take(300)
@@ -328,6 +345,24 @@ class BrowseActivity : Activity() {
                 if (enfocar && res.isNotEmpty()) grid.requestFocus()
             }
         }.start()
+    }
+
+    private fun armarChipsCats(c: List<Item>) {
+        filaCats.removeAllViews()
+        val nombres = ArrayList<String>()
+        nombres.add("Todas")
+        for (x in c) nombres.add(x.name)
+        for (i in nombres.indices) {
+            val t = chip(nombres[i]) { elegirChip(i, c) }
+            t.isSelected = (i == 1)
+            filaCats.addView(t)
+        }
+        if (filaCats.childCount > 1) filaCats.getChildAt(1).requestFocus()
+    }
+
+    private fun elegirChip(i: Int, c: List<Item>) {
+        for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = (k == i)
+        if (i == 0) cargarItems(null, null, true, 600) else cargarItems(c[i - 1].id, null, true, 0)
     }
 
     private fun abrir(x: Item, pos: Int) {
