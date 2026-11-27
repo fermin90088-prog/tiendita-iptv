@@ -108,6 +108,14 @@ class MainActivity : Activity() {
         estado.setPadding(0, dp(16), 0, 0)
         tarjeta.addView(estado)
 
+        val ver = TextView(this)
+        ver.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
+        ver.setTextColor(Color.parseColor("#66FFFFFF"))
+        ver.textSize = 12f
+        ver.gravity = Gravity.CENTER
+        ver.setPadding(0, dp(12), 0, 0)
+        tarjeta.addView(ver)
+
         setContentView(scroll)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
