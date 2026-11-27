@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'servidores.json'
+      - 'plataformas.json'
       - 'README.md'
       - 'signing/**'
   workflow_dispatch:

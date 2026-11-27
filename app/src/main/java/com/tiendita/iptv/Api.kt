@@ -12,6 +12,7 @@ class Item(val id: String, val name: String, val ext: String, val img: String = 
 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
+    const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
     val EMBEDDED = listOf("http://bacanostyle.online:80", "http://tebasperrohp.online:80")
 
     var base = ""
@@ -21,6 +22,12 @@ object Api {
     // Canales de la categoria abierta, para cambiar de canal en el reproductor
     var cola: List<Item> = emptyList()
     var pos = 0
+
+    // Plataforma de cada pelicula y serie (id -> "netflix,hbo")
+    var platV: Map<String, String> = emptyMap()
+    var platS: Map<String, String> = emptyMap()
+    private var platListo = false
+    private val cacheTodos = HashMap<Int, List<Item>>()
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -76,6 +83,7 @@ object Api {
     fun logout(ctx: Context) {
         ctx.getSharedPreferences("tiendita", 0).edit().remove("u").remove("p").apply()
         base = ""
+        cacheTodos.clear()
     }
 
     private fun api(action: String, extra: String = ""): String =
@@ -120,6 +128,38 @@ object Api {
             out.add(Item(id, o.optString("name"), o.optString("container_extension", "mp4"), img, o.optString("rating")))
         }
         return out
+    }
+
+    private fun mapa(o: JSONObject?): Map<String, String> {
+        val m = HashMap<String, String>()
+        if (o == null) return m
+        val ks = o.keys()
+        while (ks.hasNext()) {
+            val k = ks.next()
+            m[k] = o.optString(k)
+        }
+        return m
+    }
+
+    fun cargarPlataformas() {
+        if (platListo) return
+        try {
+            val j = JSONObject(get(REMOTE_PLAT + "?t=" + (System.currentTimeMillis() / 300000), 20000))
+            platV = mapa(j.optJSONObject("v"))
+            platS = mapa(j.optJSONObject("s"))
+            platListo = true
+        } catch (e: Exception) {
+        }
+    }
+
+    fun dePlataforma(modo: Int, clave: String): List<Item> {
+        var todos: List<Item>? = cacheTodos[modo]
+        if (todos == null) {
+            todos = items(modo, null)
+            if (todos.isNotEmpty()) cacheTodos[modo] = todos
+        }
+        val mapa = if (modo == 1) platV else platS
+        return todos.filter { mapa[it.id]?.split(",")?.contains(clave) == true }
     }
 
     fun episodios(serieId: String): List<Item> {

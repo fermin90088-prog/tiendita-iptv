@@ -35,6 +35,8 @@ class BrowseActivity : Activity() {
     private val chips = ArrayList<TextView>()
     private lateinit var scrollCats: HorizontalScrollView
     private lateinit var filaCats: LinearLayout
+    private lateinit var scrollPlat: HorizontalScrollView
+    private lateinit var filaPlat: LinearLayout
     private var cats: List<Item> = emptyList()
     private var items: List<Item> = emptyList()
     private lateinit var adCats: CatsAdapter
@@ -219,6 +221,16 @@ class BrowseActivity : Activity() {
         lpsc.topMargin = dp(10)
         root.addView(scrollCats, lpsc)
 
+        scrollPlat = HorizontalScrollView(this)
+        scrollPlat.isHorizontalScrollBarEnabled = false
+        filaPlat = LinearLayout(this)
+        filaPlat.orientation = LinearLayout.HORIZONTAL
+        filaPlat.gravity = Gravity.CENTER_VERTICAL
+        scrollPlat.addView(filaPlat, FrameLayout.LayoutParams(WRAP, WRAP))
+        val lpsp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lpsp.topMargin = dp(6)
+        root.addView(scrollPlat, lpsp)
+
         val cuerpo = LinearLayout(this)
         cuerpo.orientation = LinearLayout.HORIZONTAL
         val lpc = LinearLayout.LayoutParams(MATCH, 0, 1f)
@@ -286,6 +298,7 @@ class BrowseActivity : Activity() {
         for (i in 0 until 3) chips[i].isSelected = (i == modo)
         listaCats.visibility = if (modo == 0) View.VISIBLE else View.GONE
         scrollCats.visibility = if (modo == 0) View.GONE else View.VISIBLE
+        scrollPlat.visibility = if (modo == 0) View.GONE else View.VISIBLE
     }
 
     private fun cambiar(nuevo: Int) {
@@ -305,6 +318,7 @@ class BrowseActivity : Activity() {
         adItems.datos = items
         adItems.notifyDataSetChanged()
         filaCats.removeAllViews()
+        filaPlat.removeAllViews()
         val m = modo
         Thread {
             val c = Api.categorias(m)
@@ -318,7 +332,10 @@ class BrowseActivity : Activity() {
                     estado.text = "No se pudieron cargar las categorías"
                 } else {
                     cargarItems(c[0].id, null, false, 0)
-                    if (m == 0) listaCats.requestFocus() else armarChipsCats(c)
+                    if (m == 0) listaCats.requestFocus() else {
+                        armarChipsCats(c)
+                        armarChipsPlat()
+                    }
                 }
             }
         }.start()
@@ -362,7 +379,60 @@ class BrowseActivity : Activity() {
 
     private fun elegirChip(i: Int, c: List<Item>) {
         for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = (k == i)
+        for (k in 0 until filaPlat.childCount) filaPlat.getChildAt(k).isSelected = false
         if (i == 0) cargarItems(null, null, true, 600) else cargarItems(c[i - 1].id, null, true, 0)
+    }
+
+    private val plataformas = listOf(
+        Pair("netflix", "Netflix"), Pair("hbo", "HBO Max"), Pair("disney", "Disney+"),
+        Pair("prime", "Prime Video"), Pair("apple", "Apple TV+"), Pair("movistar", "Movistar+"),
+        Pair("sky", "SkyShowtime"), Pair("paramount", "Paramount+"), Pair("filmin", "Filmin")
+    )
+
+    private fun armarChipsPlat() {
+        val m = modo
+        Thread {
+            Api.cargarPlataformas()
+            runOnUiThread {
+                if (isFinishing || m != modo) return@runOnUiThread
+                filaPlat.removeAllViews()
+                val mapa = if (m == 1) Api.platV else Api.platS
+                for (p in plataformas) {
+                    val n = mapa.values.count { it.split(",").contains(p.first) }
+                    if (n == 0) continue
+                    val t = chip(p.second + " (" + n + ")") { elegirPlat(p.first) }
+                    t.tag = p.first
+                    filaPlat.addView(t)
+                }
+                if (filaPlat.childCount > 0) {
+                    val lbl = TextView(this)
+                    lbl.text = "Plataformas"
+                    lbl.setTextColor(Color.parseColor("#99FFFFFF"))
+                    lbl.textSize = 14f
+                    lbl.setPadding(dp(8), 0, dp(8), 0)
+                    filaPlat.addView(lbl, 0)
+                }
+            }
+        }.start()
+    }
+
+    private fun elegirPlat(clave: String) {
+        for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = false
+        for (k in 0 until filaPlat.childCount) filaPlat.getChildAt(k).isSelected = (filaPlat.getChildAt(k).tag == clave)
+        estado.text = "Cargando..."
+        val m = modo
+        Thread {
+            val res = Api.dePlataforma(m, clave)
+            runOnUiThread {
+                if (isFinishing || m != modo) return@runOnUiThread
+                items = res
+                adItems.datos = res
+                adItems.notifyDataSetChanged()
+                grid.setSelection(0)
+                estado.text = if (res.isEmpty()) "No hay títulos" else res.size.toString() + " títulos"
+                if (res.isNotEmpty()) grid.requestFocus()
+            }
+        }.start()
     }
 
     private fun abrir(x: Item, pos: Int) {
