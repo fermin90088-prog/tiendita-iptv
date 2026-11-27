@@ -13,11 +13,12 @@ class Item(val id: String, val name: String, val ext: String, val img: String = 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
-    val EMBEDDED = listOf("http://bacanostyle.online:80", "http://tebasperrohp.online:80")
+    val EMBEDDED = listOf("http://bacanostyle.online:80")
 
     var base = ""
     var user = ""
     var pass = ""
+    private var hostXui = ""
 
     // Canales de la categoria abierta, para cambiar de canal en el reproductor
     var cola: List<Item> = emptyList()
@@ -51,8 +52,6 @@ object Api {
             for (i in 0 until a.length()) out.add(a.getString(i).trim().trimEnd('/'))
         } catch (e: Exception) {
         }
-        val last = ctx.getSharedPreferences("tiendita", 0).getString("last", null)
-        if (last != null) out.add(last)
         for (s in EMBEDDED) out.add(s)
         return out.toList()
     }
@@ -67,6 +66,7 @@ object Api {
                 if (ui != null && ui.optInt("auth") == 1) {
                     if (ui.optString("status") != "Active") return "exp"
                     base = s
+                    hostXui = j.optJSONObject("server_info")?.optString("url", "") ?: ""
                     user = u
                     pass = p
                     ctx.getSharedPreferences("tiendita", 0).edit()
@@ -125,7 +125,7 @@ object Api {
             val o = a.optJSONObject(i) ?: continue
             val id = if (modo == 2) o.optString("series_id") else o.optString("stream_id")
             val img = if (modo == 2) o.optString("cover") else o.optString("stream_icon")
-            out.add(Item(id, o.optString("name"), o.optString("container_extension", "mp4"), img, o.optString("rating")))
+            out.add(Item(id, o.optString("name"), o.optString("container_extension", "mp4"), propia(img), o.optString("rating")))
         }
         return out
     }
@@ -184,6 +184,17 @@ object Api {
         } catch (e: Exception) {
         }
         return out
+    }
+
+    // Las imagenes que da el XUI traen su propio dominio: se piden por el dominio protegido.
+    private fun propia(u: String): String {
+        if (hostXui.isEmpty()) return u
+        val p = u.indexOf("://")
+        if (p < 0) return u
+        val fin = u.indexOf('/', p + 3)
+        if (fin < 0) return u
+        val host = u.substring(p + 3, fin).substringBefore(':')
+        return if (host.equals(hostXui, true)) base + u.substring(fin) else u
     }
 
     private fun ruta(tipo: String, id: String, ext: String): String =
