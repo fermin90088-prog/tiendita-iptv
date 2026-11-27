@@ -25,10 +25,18 @@ class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var alt: String? = null
     private var vivo = false
+    private var modoReg = -1
+    private var itemReg: Item? = null
     private lateinit var vista: PlayerView
     private lateinit var titulo: TextView
     private val h = Handler(Looper.getMainLooper())
     private val ocultar = Runnable { titulo.visibility = View.GONE }
+    private val tick = object : Runnable {
+        override fun run() {
+            guardar()
+            h.postDelayed(this, 20000)
+        }
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -41,6 +49,18 @@ class PlayerActivity : Activity() {
             return
         }
         vivo = intent.getBooleanExtra("vivo", false)
+
+        modoReg = intent.getIntExtra("modo", -1)
+        val idReg = intent.getStringExtra("id")
+        if (modoReg >= 1 && idReg != null) {
+            itemReg = Item(
+                idReg,
+                intent.getStringExtra("titulo") ?: "",
+                intent.getStringExtra("ext") ?: "mp4",
+                intent.getStringExtra("img") ?: ""
+            )
+        }
+        val inicio = if (idReg != null && modoReg >= 1) Guardado.posicion(this, modoReg, idReg) else 0L
 
         val raiz = FrameLayout(this)
         raiz.setBackgroundColor(Color.BLACK)
@@ -88,19 +108,30 @@ class PlayerActivity : Activity() {
             }
         })
 
-        iniciar(url, intent.getStringExtra("alt"), intent.getStringExtra("titulo") ?: "")
+        iniciar(url, intent.getStringExtra("alt"), intent.getStringExtra("titulo") ?: "", inicio)
+        if (itemReg != null) h.postDelayed(tick, 20000)
     }
 
-    private fun iniciar(url: String, alt2: String?, nombre: String) {
+    private fun iniciar(url: String, alt2: String?, nombre: String, inicio: Long) {
         alt = alt2
         titulo.text = nombre
         titulo.visibility = View.VISIBLE
         h.removeCallbacks(ocultar)
         h.postDelayed(ocultar, 4000)
         val p = player ?: return
-        p.setMediaItem(MediaItem.fromUri(url))
+        p.setMediaItem(MediaItem.fromUri(url), inicio)
         p.prepare()
         p.playWhenReady = true
+        if (inicio > 0) Toast.makeText(this, "Continuando donde lo dejaste", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun guardar() {
+        val p = player ?: return
+        val x = itemReg ?: return
+        val pos = p.currentPosition
+        if (pos < 20000) return
+        val d = p.duration
+        Guardado.guardarProgreso(this, modoReg, x, pos, if (d > 0) d else 0L)
     }
 
     private fun canal(i: Int) {
@@ -111,7 +142,7 @@ class PlayerActivity : Activity() {
         if (n >= lista.size) n = 0
         Api.pos = n
         val x = lista[n]
-        iniciar(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), (n + 1).toString() + "  " + x.name)
+        iniciar(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), (n + 1).toString() + "  " + x.name, 0L)
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -135,12 +166,15 @@ class PlayerActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        h.removeCallbacks(tick)
+        guardar()
         player?.pause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         h.removeCallbacks(ocultar)
+        h.removeCallbacks(tick)
         player?.release()
         player = null
     }

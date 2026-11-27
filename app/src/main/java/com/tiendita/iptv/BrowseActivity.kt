@@ -39,6 +39,9 @@ class BrowseActivity : Activity() {
     private lateinit var filaPlat: LinearLayout
     private var cats: List<Item> = emptyList()
     private var items: List<Item> = emptyList()
+    private var vistaRecientes = false
+    private var vistaFavoritos = false
+    private var favIds = HashSet<String>()
     private lateinit var adCats: CatsAdapter
     private lateinit var adItems: ItemsAdapter
 
@@ -115,7 +118,7 @@ class BrowseActivity : Activity() {
             val lp = f.img.layoutParams
             lp.height = if (poster) dp(210) else dp(92)
             f.img.layoutParams = lp
-            f.titulo.text = x.name
+            f.titulo.text = (if (favIds.contains(x.id)) "★ " else "") + x.name
 
             val rating = x.extra.toDoubleOrNull()
             if (poster && rating != null && rating > 0) {
@@ -273,11 +276,15 @@ class BrowseActivity : Activity() {
             if (pos < cats.size) {
                 adCats.sel = pos
                 adCats.notifyDataSetChanged()
-                cargarItems(cats[pos].id, null, true)
+                if (cats[pos].id == "__fav") mostrarFavoritos() else cargarItems(cats[pos].id, null, true)
             }
         }
         grid.setOnItemClickListener { _, _, pos, _ ->
             if (pos < items.size) abrir(items[pos], pos)
+        }
+        grid.setOnItemLongClickListener { _, _, pos, _ ->
+            if (pos < items.size) alternar(items[pos])
+            true
         }
         buscar.setOnEditorActionListener { _, _, _ ->
             val t = buscar.text.toString().trim()
@@ -299,6 +306,7 @@ class BrowseActivity : Activity() {
         listaCats.visibility = if (modo == 0) View.VISIBLE else View.GONE
         scrollCats.visibility = if (modo == 0) View.GONE else View.VISIBLE
         scrollPlat.visibility = if (modo == 0) View.GONE else View.VISIBLE
+        favIds = Guardado.favoritos(this, modo).map { it.id }.toHashSet()
     }
 
     private fun cambiar(nuevo: Int) {
@@ -324,9 +332,9 @@ class BrowseActivity : Activity() {
             val c = Api.categorias(m)
             runOnUiThread {
                 if (isFinishing || m != modo) return@runOnUiThread
-                cats = c
-                adCats.datos = c
-                adCats.sel = if (c.isEmpty()) -1 else 0
+                cats = if (m == 0) listOf(Item("__fav", "★ Favoritos", "")) + c else c
+                adCats.datos = cats
+                adCats.sel = if (c.isEmpty()) -1 else if (m == 0) 1 else 0
                 adCats.notifyDataSetChanged()
                 if (c.isEmpty()) {
                     estado.text = "No se pudieron cargar las categorías"
@@ -342,6 +350,8 @@ class BrowseActivity : Activity() {
     }
 
     private fun cargarItems(cat: String?, filtro: String?, enfocar: Boolean, limite: Int = 0) {
+        vistaRecientes = false
+        vistaFavoritos = false
         estado.text = "Cargando..."
         val m = modo
         Thread {
@@ -358,7 +368,7 @@ class BrowseActivity : Activity() {
                 adItems.datos = res
                 adItems.notifyDataSetChanged()
                 grid.setSelection(0)
-                estado.text = if (res.isEmpty()) "No hay resultados" else res.size.toString() + " resultados"
+                estado.text = if (res.isEmpty()) "No hay resultados" else res.size.toString() + " resultados · mantén pulsado OK para añadir a favoritos"
                 if (enfocar && res.isNotEmpty()) grid.requestFocus()
             }
         }.start()
@@ -367,20 +377,27 @@ class BrowseActivity : Activity() {
     private fun armarChipsCats(c: List<Item>) {
         filaCats.removeAllViews()
         val nombres = ArrayList<String>()
+        nombres.add("★ Favoritos")
+        nombres.add("Seguir viendo")
         nombres.add("Todas")
         for (x in c) nombres.add(x.name)
         for (i in nombres.indices) {
             val t = chip(nombres[i]) { elegirChip(i, c) }
-            t.isSelected = (i == 1)
+            t.isSelected = (i == 3)
             filaCats.addView(t)
         }
-        if (filaCats.childCount > 1) filaCats.getChildAt(1).requestFocus()
+        if (filaCats.childCount > 3) filaCats.getChildAt(3).requestFocus()
     }
 
     private fun elegirChip(i: Int, c: List<Item>) {
         for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = (k == i)
         for (k in 0 until filaPlat.childCount) filaPlat.getChildAt(k).isSelected = false
-        if (i == 0) cargarItems(null, null, true, 600) else cargarItems(c[i - 1].id, null, true, 0)
+        when (i) {
+            0 -> mostrarFavoritos()
+            1 -> mostrarRecientes()
+            2 -> cargarItems(null, null, true, 600)
+            else -> cargarItems(c[i - 3].id, null, true, 0)
+        }
     }
 
     private val plataformas = listOf(
@@ -417,6 +434,8 @@ class BrowseActivity : Activity() {
     }
 
     private fun elegirPlat(clave: String) {
+        vistaRecientes = false
+        vistaFavoritos = false
         for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = false
         for (k in 0 until filaPlat.childCount) filaPlat.getChildAt(k).isSelected = (filaPlat.getChildAt(k).tag == clave)
         estado.text = "Cargando..."
@@ -435,15 +454,50 @@ class BrowseActivity : Activity() {
         }.start()
     }
 
+    private fun mostrarLista(res: List<Item>, vacio: String) {
+        items = res
+        adItems.datos = res
+        adItems.notifyDataSetChanged()
+        grid.setSelection(0)
+        estado.text = if (res.isEmpty()) vacio else res.size.toString() + " títulos · mantén pulsado OK para quitar"
+        if (res.isNotEmpty()) grid.requestFocus()
+    }
+
+    private fun mostrarFavoritos() {
+        vistaFavoritos = true
+        vistaRecientes = false
+        mostrarLista(Guardado.favoritos(this, modo), "Aún no tienes favoritos. Mantén pulsado OK sobre un título para añadirlo")
+    }
+
+    private fun mostrarRecientes() {
+        vistaFavoritos = false
+        vistaRecientes = true
+        mostrarLista(Guardado.recientes(this, modo).map { it.item }, "Aquí aparecerá lo que empieces a ver")
+    }
+
+    private fun alternar(x: Item) {
+        if (vistaRecientes) {
+            Guardado.quitarReciente(this, modo, x.id)
+            mostrarRecientes()
+            return
+        }
+        val ahora = Guardado.alternarFavorito(this, modo, x)
+        favIds = Guardado.favoritos(this, modo).map { it.id }.toHashSet()
+        Toast.makeText(this, if (ahora) "Añadido a favoritos" else "Quitado de favoritos", Toast.LENGTH_SHORT).show()
+        if (vistaFavoritos) mostrarFavoritos() else adItems.notifyDataSetChanged()
+    }
+
     private fun abrir(x: Item, pos: Int) {
         when (modo) {
             0 -> {
                 Api.cola = items
                 Api.pos = pos
-                reproducir(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), x.name, true)
+                reproducir(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), x.name, true, -1, null)
             }
-            1 -> reproducir(Api.urlVod(x.id, x.ext), null, x.name, false)
-            else -> episodios(x)
+            1 -> reproducir(Api.urlVod(x.id, x.ext), null, x.name, false, 1, x)
+            else -> {
+                if (vistaRecientes) reproducir(Api.urlSerie(x.id, x.ext), null, x.name, false, 2, x) else episodios(x)
+            }
         }
     }
 
@@ -461,18 +515,28 @@ class BrowseActivity : Activity() {
                 val nombres = e.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this)
                     .setTitle(s.name)
-                    .setItems(nombres) { _, i -> reproducir(Api.urlSerie(e[i].id, e[i].ext), null, e[i].name, false) }
+                    .setItems(nombres) { _, i ->
+                        val ep = e[i]
+                        val completo = Item(ep.id, s.name + " · " + ep.name, ep.ext, s.img)
+                        reproducir(Api.urlSerie(ep.id, ep.ext), null, completo.name, false, 2, completo)
+                    }
                     .show()
             }
         }.start()
     }
 
-    private fun reproducir(url: String, alt: String?, titulo: String, vivo: Boolean) {
+    private fun reproducir(url: String, alt: String?, titulo: String, vivo: Boolean, modoReg: Int, x: Item?) {
         val i = Intent(this, PlayerActivity::class.java)
         i.putExtra("url", url)
         i.putExtra("alt", alt)
         i.putExtra("titulo", titulo)
         i.putExtra("vivo", vivo)
+        i.putExtra("modo", modoReg)
+        if (x != null) {
+            i.putExtra("id", x.id)
+            i.putExtra("ext", x.ext)
+            i.putExtra("img", x.img)
+        }
         startActivity(i)
     }
 }
