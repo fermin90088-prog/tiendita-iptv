@@ -17,6 +17,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -24,6 +25,17 @@ import androidx.media3.ui.PlayerView
 class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var alt: String? = null
+    private var principal = ""
+    private var secundaria: String? = null
+    private var intentos = 0
+    private var listoDesde = 0L
+    private var urlReintento = ""
+    private val relanzar = Runnable {
+        val pl = player ?: return@Runnable
+        pl.setMediaItem(itemDe(urlReintento))
+        pl.prepare()
+        pl.playWhenReady = true
+    }
     private var vivo = false
     private var modoReg = -1
     private var itemReg: Item? = null
@@ -86,16 +98,28 @@ class PlayerActivity : Activity() {
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(20000)
+            .setConnectTimeoutMs(10000)
+            .setReadTimeoutMs(10000)
+        val carga = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(25000, 60000, 3000, 8000)
+            .build()
         val p = ExoPlayer.Builder(this)
+            .setLoadControl(carga)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .build()
         player = p
         vista.player = p
 
         p.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(estado: Int) {
+                if (estado == Player.STATE_READY && listoDesde == 0L) listoDesde = System.currentTimeMillis()
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                if (vivo) {
+                    reconectarVivo()
+                    return
+                }
                 val a = alt
                 if (a != null) {
                     alt = null
@@ -114,15 +138,45 @@ class PlayerActivity : Activity() {
 
     private fun iniciar(url: String, alt2: String?, nombre: String, inicio: Long) {
         alt = alt2
+        principal = url
+        secundaria = alt2
+        intentos = 0
+        listoDesde = 0L
+        h.removeCallbacks(relanzar)
         titulo.text = nombre
         titulo.visibility = View.VISIBLE
         h.removeCallbacks(ocultar)
         h.postDelayed(ocultar, 4000)
         val p = player ?: return
-        p.setMediaItem(MediaItem.fromUri(url), inicio)
+        p.setMediaItem(itemDe(url), inicio)
         p.prepare()
         p.playWhenReady = true
         if (inicio > 0) Toast.makeText(this, "Continuando donde lo dejaste", Toast.LENGTH_SHORT).show()
+    }
+
+    // En directo se pide estar unos segundos por detras del vivo: asi un microcorte del origen no se nota.
+    private fun itemDe(url: String): MediaItem {
+        if (!vivo) return MediaItem.fromUri(url)
+        return MediaItem.Builder()
+            .setUri(url)
+            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(10000).build())
+            .build()
+    }
+
+    // Si el canal en directo se corta, vuelve a conectar solo (alternando los dos formatos) antes de rendirse.
+    private fun reconectarVivo() {
+        val ahora = System.currentTimeMillis()
+        if (listoDesde > 0 && ahora - listoDesde > 30000) intentos = 0
+        listoDesde = 0L
+        if (intentos >= 8) {
+            Toast.makeText(this, "Sin senal de este canal. Prueba con otro", Toast.LENGTH_LONG).show()
+            return
+        }
+        intentos++
+        val b = secundaria
+        urlReintento = if (intentos % 2 == 0 && b != null) b else principal
+        h.removeCallbacks(relanzar)
+        h.postDelayed(relanzar, 1500)
     }
 
     private fun guardar() {
@@ -175,6 +229,7 @@ class PlayerActivity : Activity() {
         super.onDestroy()
         h.removeCallbacks(ocultar)
         h.removeCallbacks(tick)
+        h.removeCallbacks(relanzar)
         player?.release()
         player = null
     }
