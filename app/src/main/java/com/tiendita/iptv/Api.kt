@@ -13,12 +13,13 @@ class Item(val id: String, val name: String, val ext: String, val img: String = 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
-    val EMBEDDED = listOf("http://bacanostyle.online:80")
+    val EMBEDDED = listOf("http://luzaprendida.online:80", "http://bacanostyle.online:80", "http://mazcurate.online:80", "http://tebasmalnacido.store:80")
 
     var base = ""
     var user = ""
     var pass = ""
     private var hostXui = ""
+    var dominios: List<String> = emptyList()
 
     // Canales de la categoria abierta, para cambiar de canal en el reproductor
     var cola: List<Item> = emptyList()
@@ -59,9 +60,11 @@ object Api {
     // Devuelve: ok, bad (usuario o clave mal), exp (caducada), net (sin conexion)
     fun login(ctx: Context, u: String, p: String): String {
         var rechazado = false
-        for (s in servers(ctx)) {
+        val lista = servers(ctx)
+        dominios = lista
+        for (s in lista) {
             try {
-                val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), 9000))
+                val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), 6000))
                 val ui = j.optJSONObject("user_info")
                 if (ui != null && ui.optInt("auth") == 1) {
                     if (ui.optString("status") != "Active") return "exp"
@@ -90,11 +93,14 @@ object Api {
         get(base + "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra, 30000)
 
     private fun array(action: String, extra: String = ""): JSONArray {
-        return try {
-            JSONArray(api(action, extra))
-        } catch (e: Exception) {
-            JSONArray()
+        for (i in 0..1) {
+            try {
+                return JSONArray(api(action, extra))
+            } catch (e: Exception) {
+                if (i == 0) Thread.sleep(600)
+            }
         }
+        return JSONArray()
     }
 
     fun categorias(modo: Int): List<Item> {
@@ -203,4 +209,8 @@ object Api {
     fun urlLive(id: String, ext: String) = ruta("live", id, ext)
     fun urlVod(id: String, ext: String) = ruta("movie", id, ext)
     fun urlSerie(id: String, ext: String) = ruta("series", id, ext)
+
+    // El mismo canal pedido por otros dominios, por si el que se usa se cae a mitad
+    fun alternas(id: String): List<String> =
+        dominios.filter { it != base }.take(3).map { it + "/live/" + Uri.encode(user) + "/" + Uri.encode(pass) + "/" + id + ".ts" }
 }

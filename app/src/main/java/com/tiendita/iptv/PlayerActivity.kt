@@ -18,6 +18,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -30,6 +32,9 @@ class PlayerActivity : Activity() {
     private var intentos = 0
     private var listoDesde = 0L
     private var urlReintento = ""
+    private var extras: List<String> = emptyList()
+    private var enSegundoPlano = false
+    private val vigilante = Runnable { if (vivo) reconectarVivo() }
     private val relanzar = Runnable {
         val pl = player ?: return@Runnable
         pl.setMediaItem(itemDe(urlReintento))
@@ -103,16 +108,28 @@ class PlayerActivity : Activity() {
         val carga = DefaultLoadControl.Builder()
             .setBufferDurationsMs(25000, 60000, 3000, 8000)
             .build()
-        val p = ExoPlayer.Builder(this)
+        val ruedas = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val fuente = DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(8))
+        val p = ExoPlayer.Builder(this, ruedas)
             .setLoadControl(carga)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setMediaSourceFactory(fuente)
             .build()
+        vista.setKeepContentOnPlayerReset(true)
         player = p
         vista.player = p
 
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(estado: Int) {
-                if (estado == Player.STATE_READY && listoDesde == 0L) listoDesde = System.currentTimeMillis()
+                if (estado == Player.STATE_READY) {
+                    if (listoDesde == 0L) listoDesde = System.currentTimeMillis()
+                    h.removeCallbacks(vigilante)
+                } else if (estado == Player.STATE_BUFFERING && vivo) {
+                    // Si se queda cargando mas de 20 segundos sin dar error, se reconecta
+                    h.removeCallbacks(vigilante)
+                    h.postDelayed(vigilante, 20000)
+                } else {
+                    h.removeCallbacks(vigilante)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -140,6 +157,8 @@ class PlayerActivity : Activity() {
         alt = alt2
         principal = url
         secundaria = alt2
+        extras = if (vivo) (Api.cola.getOrNull(Api.pos)?.let { Api.alternas(it.id) } ?: emptyList()) else emptyList()
+        h.removeCallbacks(vigilante)
         intentos = 0
         listoDesde = 0L
         h.removeCallbacks(relanzar)
@@ -165,16 +184,18 @@ class PlayerActivity : Activity() {
 
     // Si el canal en directo se corta, vuelve a conectar solo (alternando los dos formatos) antes de rendirse.
     private fun reconectarVivo() {
+        h.removeCallbacks(vigilante)
         val ahora = System.currentTimeMillis()
         if (listoDesde > 0 && ahora - listoDesde > 30000) intentos = 0
         listoDesde = 0L
-        if (intentos >= 8) {
+        if (intentos >= 10) {
             Toast.makeText(this, "Sin senal de este canal. Prueba con otro", Toast.LENGTH_LONG).show()
             return
         }
         intentos++
-        val b = secundaria
-        urlReintento = if (intentos % 2 == 0 && b != null) b else principal
+        val cand = listOfNotNull(principal, secundaria) + extras
+        urlReintento = cand[intentos % cand.size]
+        if (intentos >= 2) Toast.makeText(this, "Reconectando...", Toast.LENGTH_SHORT).show()
         h.removeCallbacks(relanzar)
         h.postDelayed(relanzar, 1500)
     }
@@ -218,8 +239,23 @@ class PlayerActivity : Activity() {
         return super.dispatchKeyEvent(e)
     }
 
+    // Al volver a la app con un canal en directo, salta al directo en vez de quedarse con la imagen vieja
+    override fun onStart() {
+        super.onStart()
+        if (enSegundoPlano) {
+            enSegundoPlano = false
+            if (vivo) {
+                intentos = 0
+                urlReintento = principal
+                h.post(relanzar)
+            }
+        }
+    }
+
     override fun onStop() {
         super.onStop()
+        enSegundoPlano = true
+        h.removeCallbacks(vigilante)
         h.removeCallbacks(tick)
         guardar()
         player?.pause()
@@ -230,6 +266,7 @@ class PlayerActivity : Activity() {
         h.removeCallbacks(ocultar)
         h.removeCallbacks(tick)
         h.removeCallbacks(relanzar)
+        h.removeCallbacks(vigilante)
         player?.release()
         player = null
     }
