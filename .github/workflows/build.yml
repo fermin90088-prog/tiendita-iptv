@@ -7,7 +7,6 @@ on:
       - 'servidores.json'
       - 'plataformas.json'
       - 'README.md'
-      - 'signing/**'
   workflow_dispatch:
 
 permissions:
@@ -24,31 +23,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Clave de firma
+      - name: Clave de firma (viene de los secretos del repositorio, nunca del codigo)
+        env:
+          K: ${{ secrets.TIENDITA_KEY_PEM_B64 }}
+          C: ${{ secrets.TIENDITA_CERT_PEM_B64 }}
+          STORE_PASS: ${{ secrets.TIENDITA_STORE_PASS }}
         run: |
-          mkdir -p signing
-          if [ ! -f signing/clave.b64 ]; then
-            keytool -genkeypair -keystore clave.jks -storepass tiendita2026 -keypass tiendita2026 -alias tiendita -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=La Tiendita de Fer"
-            base64 -w0 clave.jks > signing/clave.b64
-            git config user.name "github-actions"
-            git config user.email "actions@github.com"
-            git add signing/clave.b64
-            git commit -m "Clave de firma"
-            git push
+          if [ -z "$K" ] || [ -z "$C" ] || [ -z "$STORE_PASS" ]; then
+            echo "Faltan los secretos de firma. No se crea una clave nueva."
+            exit 1
           fi
-          base64 -d signing/clave.b64 > app/clave.jks
+          echo "$K" | base64 -d > key.pem
+          echo "$C" | base64 -d > cert.pem
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -name tiendita -out app/clave.p12 -passout env:STORE_PASS
+          rm -f key.pem cert.pem
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
       - name: Compilar
+        env:
+          STORE_PASS: ${{ secrets.TIENDITA_STORE_PASS }}
         run: gradle assembleRelease -Pvc=${{ github.run_number }} --no-daemon
 
       - name: Preparar APK
         run: cp app/build/outputs/apk/release/app-release.apk tiendita-iptv.apk
 
+      - name: Comprobar la firma
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $APKSIGNER verify --print-certs tiendita-iptv.apk
+
+      - name: Guardar APK de prueba (solo fuera de main)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiendita-iptv-prueba
+          path: tiendita-iptv.apk
+          retention-days: 3
+
       - name: Publicar
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}

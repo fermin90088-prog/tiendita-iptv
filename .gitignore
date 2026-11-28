@@ -3,3 +3,6 @@ build/
 local.properties
 *.jks
 .idea/
+app/clave.p12
+key.pem
+cert.pem
