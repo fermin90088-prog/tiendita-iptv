@@ -165,7 +165,7 @@ class BrowseActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        if (Api.base.isEmpty()) {
+        if (Api.base.isEmpty() && !Api.restaurar(this)) {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
             return

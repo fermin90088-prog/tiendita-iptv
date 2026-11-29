@@ -19,10 +19,11 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("clave.jks")
-            storePassword = "tiendita2026"
+            storeFile = file("clave.p12")
+            storeType = "pkcs12"
+            storePassword = System.getenv("STORE_PASS")
             keyAlias = "tiendita"
-            keyPassword = "tiendita2026"
+            keyPassword = System.getenv("STORE_PASS")
         }
     }
 
