@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -44,6 +46,17 @@ class BrowseActivity : Activity() {
     private var favIds = HashSet<String>()
     private lateinit var adCats: CatsAdapter
     private lateinit var adItems: ItemsAdapter
+    private var ultimaCarga = System.currentTimeMillis()
+    private var visible = false
+    private val reloj = Handler(Looper.getMainLooper())
+    private val chequeoDiario = object : Runnable {
+        override fun run() {
+            if (!isFinishing) {
+                if (visible) recargarSiToca()
+                reloj.postDelayed(this, 3600000L)
+            }
+        }
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -208,6 +221,7 @@ class BrowseActivity : Activity() {
         lps.setMargins(dp(12), 0, dp(12), 0)
         cab.addView(buscar, lps)
 
+        cab.addView(chip("Recargar") { recargar(true) })
         cab.addView(chip("Salir") {
             Api.logout(this)
             startActivity(Intent(this, MainActivity::class.java))
@@ -297,6 +311,37 @@ class BrowseActivity : Activity() {
             true
         }
 
+        refrescarChips()
+        cargarCats()
+        reloj.postDelayed(chequeoDiario, 3600000L)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+        if (::estado.isInitialized) recargarSiToca()
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        reloj.removeCallbacks(chequeoDiario)
+        super.onDestroy()
+    }
+
+    // Una vez al dia (si la app sigue abierta o se vuelve a ella) se vuelven a pedir categorias y canales.
+    private fun recargarSiToca() {
+        if (System.currentTimeMillis() - ultimaCarga > 24L * 60 * 60 * 1000) recargar(false)
+    }
+
+    private fun recargar(aviso: Boolean) {
+        ultimaCarga = System.currentTimeMillis()
+        Api.limpiarCache()
+        buscar.setText("")
+        if (aviso) Toast.makeText(this, "Recargando canales...", Toast.LENGTH_SHORT).show()
         refrescarChips()
         cargarCats()
     }

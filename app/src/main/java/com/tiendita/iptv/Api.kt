@@ -137,6 +137,12 @@ object Api {
         }
     }
 
+    // Olvida lo guardado en memoria (peliculas y series por plataforma) para volver a pedirlo al servidor.
+    fun limpiarCache() {
+        cacheTodos.clear()
+        platListo = false
+    }
+
     fun logout(ctx: Context) {
         ctx.getSharedPreferences("tiendita", 0).edit().remove("u").remove("p").apply()
         base = ""
