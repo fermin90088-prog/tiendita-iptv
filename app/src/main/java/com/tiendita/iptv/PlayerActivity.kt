@@ -60,6 +60,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Api.restaurar(this)
         val url = intent.getStringExtra("url")
         if (url == null) {
             finish()

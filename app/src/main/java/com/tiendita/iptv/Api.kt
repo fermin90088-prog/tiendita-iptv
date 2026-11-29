@@ -7,6 +7,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
 
 class Item(val id: String, val name: String, val ext: String, val img: String = "", val extra: String = "")
 
@@ -57,30 +60,81 @@ object Api {
         return out.toList()
     }
 
+    private class Res(val s: String, val estado: String, val hostXui: String = "")
+
+    private fun probar(s: String, u: String, p: String): Res {
+        return try {
+            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), 6000))
+            val ui = j.optJSONObject("user_info")
+            if (ui != null && ui.optInt("auth") == 1) {
+                if (ui.optString("status") != "Active") Res(s, "exp")
+                else Res(s, "ok", j.optJSONObject("server_info")?.optString("url", "") ?: "")
+            } else Res(s, "bad")
+        } catch (e: Exception) {
+            Res(s, "net")
+        }
+    }
+
+    // Prueba todos los dominios a la vez y entra con el primero que contesta bien.
     // Devuelve: ok, bad (usuario o clave mal), exp (caducada), net (sin conexion)
     fun login(ctx: Context, u: String, p: String): String {
-        var rechazado = false
         val lista = servers(ctx)
         dominios = lista
-        for (s in lista) {
-            try {
-                val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), 6000))
-                val ui = j.optJSONObject("user_info")
-                if (ui != null && ui.optInt("auth") == 1) {
-                    if (ui.optString("status") != "Active") return "exp"
-                    base = s
-                    hostXui = j.optJSONObject("server_info")?.optString("url", "") ?: ""
-                    user = u
-                    pass = p
-                    ctx.getSharedPreferences("tiendita", 0).edit()
-                        .putString("last", s).putString("u", u).putString("p", p).apply()
-                    return "ok"
+        val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
+        try {
+            val cs = ExecutorCompletionService<Res>(pool)
+            for (s in lista) cs.submit(Callable { probar(s, u, p) })
+            var rechazado = false
+            var caducada = false
+            for (i in lista.indices) {
+                val r = cs.take().get()
+                when (r.estado) {
+                    "ok" -> {
+                        base = r.s
+                        hostXui = r.hostXui
+                        user = u
+                        pass = p
+                        ctx.getSharedPreferences("tiendita", 0).edit()
+                            .putString("last", r.s).putString("u", u).putString("p", p).apply()
+                        return "ok"
+                    }
+                    "exp" -> caducada = true
+                    "bad" -> rechazado = true
                 }
-                rechazado = true
-            } catch (e: Exception) {
             }
+            return if (caducada) "exp" else if (rechazado) "bad" else "net"
+        } finally {
+            pool.shutdownNow()
         }
-        return if (rechazado) "bad" else "net"
+    }
+
+    // Si Android cerro la app en segundo plano, recupera la sesion guardada sin volver a la pantalla de entrada.
+    fun restaurar(ctx: Context): Boolean {
+        if (base.isNotEmpty() && user.isNotEmpty()) return true
+        val sp = ctx.getSharedPreferences("tiendita", 0)
+        val u = sp.getString("u", null)
+        val p = sp.getString("p", null)
+        val ultimo = sp.getString("last", null)
+        if (u == null || p == null || ultimo == null) return false
+        user = u
+        pass = p
+        base = ultimo
+        if (dominios.isEmpty()) dominios = (listOf(ultimo) + EMBEDDED).distinct()
+        return true
+    }
+
+    const val RELEASE_API = "https://api.github.com/repos/fermin90088-prog/tiendita-iptv/releases/latest"
+    const val DESCARGA = "https://github.com/fermin90088-prog/tiendita-iptv/releases/latest/download/tiendita-iptv.apk"
+
+    // Devuelve el numero de la ultima version publicada si es mayor que la instalada; si no, o si falla, null.
+    fun versionNueva(actual: Int): Int? {
+        return try {
+            val j = JSONObject(get(RELEASE_API, 5000))
+            val n = j.optString("tag_name").removePrefix("v").toIntOrNull() ?: return null
+            if (n > actual) n else null
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun logout(ctx: Context) {

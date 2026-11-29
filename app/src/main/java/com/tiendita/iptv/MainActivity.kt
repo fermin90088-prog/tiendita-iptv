@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
+import android.view.View
+import android.widget.Toast
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -115,6 +118,35 @@ class MainActivity : Activity() {
         ver.gravity = Gravity.CENTER
         ver.setPadding(0, dp(12), 0, 0)
         tarjeta.addView(ver)
+
+        val aviso = TextView(this)
+        aviso.setTextColor(Color.parseColor("#FFD166"))
+        aviso.textSize = 14f
+        aviso.gravity = Gravity.CENTER
+        aviso.setPadding(0, dp(12), 0, 0)
+        aviso.visibility = View.GONE
+        aviso.isFocusable = true
+        tarjeta.addView(aviso)
+        Thread {
+            val actual = try {
+                packageManager.getPackageInfo(packageName, 0).versionName?.substringAfterLast('.')?.toIntOrNull()
+            } catch (e: Exception) {
+                null
+            }
+            val nueva = if (actual != null) Api.versionNueva(actual) else null
+            if (nueva != null) runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                aviso.text = "Hay una versión nueva de la app. Pulsa aquí para descargarla"
+                aviso.visibility = View.VISIBLE
+                aviso.setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.DESCARGA)))
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "Descárgala desde: " + Api.DESCARGA, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
 
         setContentView(scroll)
 
