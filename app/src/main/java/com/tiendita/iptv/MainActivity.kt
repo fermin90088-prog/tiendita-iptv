@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -25,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var clave: EditText
     private lateinit var boton: Button
     private lateinit var estado: TextView
+    private lateinit var rueda: ProgressBar
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -70,6 +72,10 @@ class MainActivity : Activity() {
         tarjeta.setPadding(dp(28), dp(28), dp(28), dp(28))
         root.addView(tarjeta, LinearLayout.LayoutParams(ancho, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        tarjeta.alpha = 0f
+        tarjeta.translationY = dp(28).toFloat()
+        tarjeta.animate().alpha(1f).translationY(0f).setDuration(500).start()
+
         val marca = ImageView(this)
         marca.setImageResource(R.drawable.marca)
         tarjeta.addView(marca, LinearLayout.LayoutParams(dp(110), dp(110)))
@@ -93,6 +99,21 @@ class MainActivity : Activity() {
         tarjeta.addView(usuario)
         tarjeta.addView(clave)
 
+        val ver = TextView(this)
+        ver.text = "Mostrar contraseña"
+        ver.setTextColor(Color.parseColor("#FFC83D"))
+        ver.textSize = 14f
+        ver.setPadding(dp(4), dp(10), dp(4), dp(4))
+        ver.isFocusable = true
+        ver.isClickable = true
+        ver.setOnClickListener {
+            val visible = (clave.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) == 0
+            clave.inputType = InputType.TYPE_CLASS_TEXT or (if (visible) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            clave.setSelection(clave.text.length)
+            ver.text = if (visible) "Mostrar contraseña" else "Ocultar contraseña"
+        }
+        tarjeta.addView(ver, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START))
+
         boton = Button(this)
         boton.text = "ENTRAR"
         boton.textSize = 18f
@@ -109,15 +130,19 @@ class MainActivity : Activity() {
         estado.textSize = 15f
         estado.gravity = Gravity.CENTER
         estado.setPadding(0, dp(16), 0, 0)
+        rueda = ProgressBar(this)
+        rueda.isIndeterminate = true
+        rueda.visibility = View.GONE
+        tarjeta.addView(rueda, LinearLayout.LayoutParams(dp(32), dp(32)))
         tarjeta.addView(estado)
 
-        val ver = TextView(this)
-        ver.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
-        ver.setTextColor(Color.parseColor("#66FFFFFF"))
-        ver.textSize = 12f
-        ver.gravity = Gravity.CENTER
-        ver.setPadding(0, dp(12), 0, 0)
-        tarjeta.addView(ver)
+        val verVersion = TextView(this)
+        verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
+        verVersion.setTextColor(Color.parseColor("#66FFFFFF"))
+        verVersion.textSize = 12f
+        verVersion.gravity = Gravity.CENTER
+        verVersion.setPadding(0, dp(12), 0, 0)
+        tarjeta.addView(verVersion)
 
         val aviso = TextView(this)
         aviso.setTextColor(Color.parseColor("#FFD166"))
@@ -170,6 +195,8 @@ class MainActivity : Activity() {
         estado.setTextColor(Color.parseColor("#FF6B8B"))
         estado.text = t
         boton.isEnabled = true
+        boton.text = "ENTRAR"
+        rueda.visibility = View.GONE
     }
 
     private fun entrar(u: String, p: String) {
@@ -179,7 +206,9 @@ class MainActivity : Activity() {
         }
         boton.isEnabled = false
         estado.setTextColor(Color.LTGRAY)
-        estado.text = "Conectando..."
+        estado.text = "Conectando... puede tardar unos segundos"
+        boton.text = "CONECTANDO..."
+        rueda.visibility = View.VISIBLE
         Thread {
             val r = Api.login(this, u, p)
             runOnUiThread {
@@ -191,7 +220,7 @@ class MainActivity : Activity() {
                     }
                     "bad" -> mostrar("Usuario o contraseña incorrectos")
                     "exp" -> mostrar("Tu cuenta está caducada. Contacta con La Tiendita de Fer")
-                    else -> mostrar("No hay conexión con el servidor. Revisa tu internet e inténtalo otra vez")
+                    else -> mostrar("No hay conexión con el servidor. Revisa tu internet e inténtalo otra vez" + (if (Api.ultimoError.isNotEmpty()) "\n(" + Api.ultimoError + ")" else ""))
                 }
             }
         }.start()
