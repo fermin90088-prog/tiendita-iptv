@@ -48,10 +48,16 @@ object Api {
         }
     }
 
+    // Motivo del ultimo fallo de conexion, para ensenarlo en pantalla y poder saber que falla
+    @Volatile
+    var ultimoError: String = ""
+
     private fun servers(ctx: Context): List<String> {
         val out = LinkedHashSet<String>()
+        // El dominio que funciono la ultima vez, primero
+        ctx.getSharedPreferences("tiendita", 0).getString("last", null)?.let { out.add(it) }
         try {
-            val j = JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 6000))
+            val j = JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 3000))
             val a = j.getJSONArray("servidores")
             for (i in 0 until a.length()) out.add(a.getString(i).trim().trimEnd('/'))
         } catch (e: Exception) {
@@ -60,36 +66,50 @@ object Api {
         return out.toList()
     }
 
-    private class Res(val s: String, val estado: String, val hostXui: String = "")
+    private class Res(val s: String, val estado: String, val hostXui: String = "", val error: String = "")
 
-    private fun probar(s: String, u: String, p: String): Res {
+    private fun nombreCorto(s: String): String =
+        s.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":")
+
+    private fun probar(s: String, u: String, p: String, timeout: Int): Res {
         return try {
-            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), 6000))
+            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), timeout))
             val ui = j.optJSONObject("user_info")
             if (ui != null && ui.optInt("auth") == 1) {
                 if (ui.optString("status") != "Active") Res(s, "exp")
                 else Res(s, "ok", j.optJSONObject("server_info")?.optString("url", "") ?: "")
             } else Res(s, "bad")
         } catch (e: Exception) {
-            Res(s, "net")
+            val causa = when (e) {
+                is java.net.SocketTimeoutException -> "tiempo agotado"
+                is java.net.UnknownHostException -> "no encuentra el dominio"
+                is java.net.ConnectException -> "conexion rechazada"
+                is org.json.JSONException -> "respuesta rara"
+                else -> (e.message ?: e.javaClass.simpleName).take(40)
+            }
+            Res(s, "net", "", nombreCorto(s) + ": " + causa)
         }
     }
 
     // Prueba todos los dominios a la vez y entra con el primero que contesta bien.
+    // Si ninguno contesta, espera un momento y lo repite con mas tiempo.
     // Devuelve: ok, bad (usuario o clave mal), exp (caducada), net (sin conexion)
     fun login(ctx: Context, u: String, p: String): String {
         val lista = servers(ctx)
         dominios = lista
-        val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
-        try {
-            val cs = ExecutorCompletionService<Res>(pool)
-            for (s in lista) cs.submit(Callable { probar(s, u, p) })
-            var rechazado = false
-            var caducada = false
-            for (i in lista.indices) {
-                val r = cs.take().get()
-                when (r.estado) {
-                    "ok" -> {
+        ultimoError = ""
+        for (ronda in 0..1) {
+            val timeout = if (ronda == 0) 8000 else 15000
+            val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
+            try {
+                val cs = ExecutorCompletionService<Res>(pool)
+                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout) })
+                var rechazado = false
+                var caducada = false
+                val errores = ArrayList<String>()
+                for (i in lista.indices) {
+                    val r = cs.take().get()
+                    if (r.estado == "ok") {
                         base = r.s
                         hostXui = r.hostXui
                         user = u
@@ -97,15 +117,19 @@ object Api {
                         ctx.getSharedPreferences("tiendita", 0).edit()
                             .putString("last", r.s).putString("u", u).putString("p", p).apply()
                         return "ok"
-                    }
-                    "exp" -> caducada = true
-                    "bad" -> rechazado = true
+                    } else if (r.estado == "exp") caducada = true
+                    else if (r.estado == "bad") rechazado = true
+                    else if (r.error.isNotEmpty()) errores.add(r.error)
                 }
+                if (caducada) return "exp"
+                if (rechazado) return "bad"
+                ultimoError = errores.joinToString(" · ")
+            } finally {
+                pool.shutdownNow()
             }
-            return if (caducada) "exp" else if (rechazado) "bad" else "net"
-        } finally {
-            pool.shutdownNow()
+            if (ronda == 0) Thread.sleep(1200)
         }
+        return "net"
     }
 
     // Si Android cerro la app en segundo plano, recupera la sesion guardada sin volver a la pantalla de entrada.
