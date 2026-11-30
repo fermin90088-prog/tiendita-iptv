@@ -40,6 +40,10 @@ object Api {
     @Volatile
     var ultimoError: String = ""
 
+    // Para que la pantalla de entrada vea en que intento va
+    @Volatile
+    var progreso: ((String) -> Unit)? = null
+
     var base = ""
     var user = ""
     var pass = ""
@@ -103,6 +107,14 @@ object Api {
 
     val cliente: OkHttpClient = cliente(dnsResistente, 10000, 15000)
 
+    // Para ver canales y peliculas: reutiliza conexiones para ir mas fluido
+    val clienteReproductor: OkHttpClient = base0.newBuilder()
+        .dns(dnsResistente)
+        .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
+        .connectTimeout(10000, TimeUnit.MILLISECONDS)
+        .readTimeout(20000, TimeUnit.MILLISECONDS)
+        .build()
+
     private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
     private fun get(url: String, timeout: Int = 15000, agente: String = ua, c: OkHttpClient = cliente): String {
@@ -117,14 +129,20 @@ object Api {
         }
     }
 
+    // Lista de dominios: el ultimo que funciono, los de GitHub (se guardan por si luego no hay acceso) y los de fabrica.
     private fun servers(ctx: Context): List<String> {
+        val sp = ctx.getSharedPreferences("tiendita", 0)
         val out = LinkedHashSet<String>()
-        ctx.getSharedPreferences("tiendita", 0).getString("last", null)?.let { out.add(it) }
+        sp.getString("last", null)?.let { out.add(it) }
         try {
             val j = JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 3000))
             val a = j.getJSONArray("servidores")
-            for (i in 0 until a.length()) out.add(a.getString(i).trim().trimEnd('/'))
+            val nuevos = ArrayList<String>()
+            for (i in 0 until a.length()) nuevos.add(a.getString(i).trim().trimEnd('/'))
+            if (nuevos.isNotEmpty()) sp.edit().putString("lista", nuevos.joinToString(",")).apply()
+            out.addAll(nuevos)
         } catch (e: Exception) {
+            sp.getString("lista", null)?.split(",")?.filter { it.startsWith("http") }?.let { out.addAll(it) }
         }
         for (s in EMBEDDED) out.add(s)
         return out.toList()
@@ -170,6 +188,7 @@ object Api {
         dominios = lista
         ultimoError = ""
         for (ronda in 0..2) {
+            progreso?.invoke("Conectando... intento " + (ronda + 1) + " de 3")
             val timeout = if (ronda == 0) 8000 else if (ronda == 1) 12000 else 15000
             val agente = UAS[ronda]
             val c = if (ronda == 0) clienteSistema else if (ronda == 1) clienteDoh else cliente
@@ -206,10 +225,16 @@ object Api {
         return "net"
     }
 
-    fun diagnostico(u: String, p: String): String {
+    fun guardarFallo(ctx: Context, e: Throwable) {
+        val txt = e.javaClass.name + ": " + (e.message ?: "") + " @ " + (e.stackTrace.firstOrNull()?.toString() ?: "")
+        ctx.getSharedPreferences("tiendita", 0).edit().putString("fallo", txt.take(300)).apply()
+    }
+
+    fun diagnostico(u: String, p: String, ctx: Context? = null): String {
         val sb = StringBuilder()
         fun linea(t: String) { sb.append(t).append('\n') }
         linea("Version " + BuildInfo.nombre)
+        ctx?.getSharedPreferences("tiendita", 0)?.getString("fallo", null)?.let { linea("Ultimo cierre inesperado: " + it) }
         try {
             val t = System.currentTimeMillis()
             val r = cliente(Dns.SYSTEM, 6000, 6000).newCall(Request.Builder().url("https://www.google.com/generate_204").build()).execute()
@@ -300,8 +325,23 @@ object Api {
         cacheTodos.clear()
     }
 
-    private fun api(action: String, extra: String = ""): String =
-        get(base + "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra, 30000)
+    // Si el dominio actual falla, prueba los demas y se queda con el que conteste.
+    private fun api(action: String, extra: String = ""): String {
+        val ruta = "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra
+        try {
+            return get(base + ruta, 30000)
+        } catch (e: Exception) {
+            for (otro in (dominios + EMBEDDED).distinct().filter { it != base }) {
+                try {
+                    val r = get(otro + ruta, 20000)
+                    base = otro
+                    return r
+                } catch (e2: Exception) {
+                }
+            }
+            throw e
+        }
+    }
 
     private fun array(action: String, extra: String = ""): JSONArray {
         for (i in 0..1) {
