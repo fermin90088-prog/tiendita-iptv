@@ -23,6 +23,18 @@ import java.util.concurrent.TimeUnit
 
 class Item(val id: String, val name: String, val ext: String, val img: String = "", val extra: String = "")
 
+class Detalle(
+    val titulo: String,
+    val plot: String,
+    val genero: String,
+    val anio: String,
+    val rating: String,
+    val duracion: String,
+    val fondo: String,
+    val portada: String,
+    val episodios: List<Item>
+)
+
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
@@ -417,6 +429,65 @@ object Api {
         }
         val mapa = if (modo == 1) platV else platS
         return todos.filter { mapa[it.id]?.split(",")?.contains(clave) == true }
+    }
+
+    private fun txt(o: JSONObject?, k: String): String {
+        if (o == null || o.isNull(k)) return ""
+        val s = o.optString(k, "").trim()
+        return if (s == "null") "" else s
+    }
+
+    // Ficha de una pelicula o serie: sinopsis, genero, ano, valoracion, fondo y, si es serie, sus episodios
+    fun detalle(modo: Int, id: String): Detalle? {
+        return try {
+            if (modo == 1) {
+                val j = JSONObject(api("get_vod_info", "&vod_id=" + enc(id)))
+                val i = j.optJSONObject("info") ?: return null
+                val bd = i.opt("backdrop_path")
+                val fondo = if (bd is JSONArray) bd.optString(0, "") else if (bd is String) bd else ""
+                Detalle(
+                    txt(i, "name"),
+                    txt(i, "plot").ifEmpty { txt(i, "description") },
+                    txt(i, "genre"),
+                    txt(i, "releasedate").ifEmpty { txt(i, "release_date") }.take(4),
+                    txt(i, "rating"),
+                    txt(i, "duration"),
+                    propia(fondo),
+                    propia(txt(i, "movie_image")),
+                    emptyList()
+                )
+            } else {
+                val j = JSONObject(api("get_series_info", "&series_id=" + enc(id)))
+                val i = j.optJSONObject("info")
+                val bd = i?.opt("backdrop_path")
+                val fondo = if (bd is JSONArray) bd.optString(0, "") else if (bd is String) bd else ""
+                val out = ArrayList<Item>()
+                val eps = j.optJSONObject("episodes")
+                if (eps != null) {
+                    val temporadas = eps.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+                    for (t in temporadas) {
+                        val arr = eps.optJSONArray(t) ?: continue
+                        for (n in 0 until arr.length()) {
+                            val e = arr.optJSONObject(n) ?: continue
+                            out.add(Item(e.optString("id"), "T" + t + " E" + e.optString("episode_num") + " - " + e.optString("title"), e.optString("container_extension", "mp4")))
+                        }
+                    }
+                }
+                Detalle(
+                    txt(i, "name"),
+                    txt(i, "plot"),
+                    txt(i, "genre"),
+                    txt(i, "releaseDate").ifEmpty { txt(i, "releasedate") }.take(4),
+                    txt(i, "rating"),
+                    txt(i, "episode_run_time"),
+                    propia(fondo),
+                    propia(txt(i, "cover")),
+                    out
+                )
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun episodios(serieId: String): List<Item> {
