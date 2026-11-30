@@ -102,7 +102,7 @@ class PlayerActivity : Activity() {
         })
 
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("VLC/3.0.20 LibVLC/3.0.20")
+            .setUserAgent(Api.ua)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10000)
             .setReadTimeoutMs(10000)
