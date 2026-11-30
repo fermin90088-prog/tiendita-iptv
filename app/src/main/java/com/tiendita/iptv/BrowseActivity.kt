@@ -97,6 +97,9 @@ class BrowseActivity : Activity() {
                 raiz.setBackgroundResource(R.drawable.tarjeta_bg)
 
                 val marco = FrameLayout(ctx)
+                marco.setBackgroundResource(R.drawable.poster_bg)
+                marco.outlineProvider = ViewOutlineProvider.BACKGROUND
+                marco.clipToOutline = true
                 val img = ImageView(ctx)
                 img.setBackgroundResource(R.drawable.poster_bg)
                 img.outlineProvider = ViewOutlineProvider.BACKGROUND
@@ -112,15 +115,21 @@ class BrowseActivity : Activity() {
                 val lpb = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END)
                 lpb.setMargins(0, dp(6), dp(6), 0)
                 marco.addView(badge, lpb)
-                raiz.addView(marco, LinearLayout.LayoutParams(MATCH, WRAP))
+                val velo = View(ctx)
+                velo.setBackgroundResource(R.drawable.velo_poster)
+                marco.addView(velo, FrameLayout.LayoutParams(MATCH, dp(78), Gravity.BOTTOM))
 
                 val titulo = TextView(ctx)
                 titulo.setTextColor(Color.WHITE)
                 titulo.textSize = 13f
+                titulo.typeface = Typeface.DEFAULT_BOLD
                 titulo.maxLines = 2
                 titulo.ellipsize = TextUtils.TruncateAt.END
-                titulo.setPadding(dp(2), dp(6), dp(2), 0)
-                raiz.addView(titulo, LinearLayout.LayoutParams(MATCH, WRAP))
+                titulo.setShadowLayer(6f, 0f, 1f, Color.BLACK)
+                titulo.setPadding(dp(8), 0, dp(8), dp(8))
+                marco.addView(titulo, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+
+                raiz.addView(marco, LinearLayout.LayoutParams(MATCH, WRAP))
 
                 f = Fila(raiz, img, titulo, badge)
                 raiz.tag = f
@@ -348,7 +357,11 @@ class BrowseActivity : Activity() {
     override fun onResume() {
         super.onResume()
         visible = true
-        if (::estado.isInitialized) recargarSiToca()
+        if (::estado.isInitialized) {
+            recargarSiToca()
+            favIds = Guardado.favoritos(this, modo).map { it.id }.toHashSet()
+            adItems.notifyDataSetChanged()
+        }
     }
 
     override fun onPause() {
@@ -591,11 +604,20 @@ class BrowseActivity : Activity() {
                 Api.pos = pos
                 reproducir(Api.urlLive(x.id, "m3u8"), Api.urlLive(x.id, "ts"), x.name, true, -1, null)
             }
-            1 -> reproducir(Api.urlVod(x.id, x.ext), null, x.name, false, 1, x)
-            else -> {
-                if (vistaRecientes) reproducir(Api.urlSerie(x.id, x.ext), null, x.name, false, 2, x) else episodios(x)
-            }
+            1 -> if (vistaRecientes) reproducir(Api.urlVod(x.id, x.ext), null, x.name, false, 1, x) else detalle(x, 1)
+            else -> if (vistaRecientes) reproducir(Api.urlSerie(x.id, x.ext), null, x.name, false, 2, x) else detalle(x, 2)
         }
+    }
+
+    private fun detalle(x: Item, m: Int) {
+        val i = Intent(this, DetalleActivity::class.java)
+        i.putExtra("modo", m)
+        i.putExtra("id", x.id)
+        i.putExtra("nombre", x.name)
+        i.putExtra("ext", x.ext)
+        i.putExtra("img", x.img)
+        i.putExtra("extra", x.extra)
+        startActivity(i)
     }
 
     private fun episodios(s: Item) {
