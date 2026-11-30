@@ -17,6 +17,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -101,11 +102,7 @@ class PlayerActivity : Activity() {
             titulo.visibility = if (v == View.VISIBLE) View.VISIBLE else View.GONE
         })
 
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Api.ua)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(10000)
-            .setReadTimeoutMs(10000)
+        val http = OkHttpDataSource.Factory(Api.cliente).setUserAgent(Api.ua)
         val carga = DefaultLoadControl.Builder()
             .setBufferDurationsMs(25000, 60000, 3000, 8000)
             .build()
