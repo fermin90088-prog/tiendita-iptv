@@ -26,6 +26,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".InicioActivity" android:exported="false" />
+
         <activity android:name=".BrowseActivity" android:exported="false" />
 
         <activity android:name=".DetalleActivity" android:exported="false" />
