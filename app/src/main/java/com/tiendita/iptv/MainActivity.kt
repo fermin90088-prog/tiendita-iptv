@@ -112,7 +112,9 @@ class MainActivity : Activity() {
             clave.setSelection(clave.text.length)
             ver.text = if (visible) "Mostrar contraseña" else "Ocultar contraseña"
         }
-        tarjeta.addView(ver, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START))
+        val lpv = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lpv.gravity = Gravity.START
+        tarjeta.addView(ver, lpv)
 
         boton = Button(this)
         boton.text = "ENTRAR"
