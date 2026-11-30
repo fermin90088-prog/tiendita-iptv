@@ -411,7 +411,7 @@ class BrowseActivity : Activity() {
                 adCats.sel = if (c.isEmpty()) -1 else if (m == 0) 1 else 0
                 adCats.notifyDataSetChanged()
                 if (c.isEmpty()) {
-                    estado.text = "No se pudieron cargar las categorías"
+                    estado.text = "No se pudieron cargar las categorías. Pulsa Recargar para intentarlo otra vez"
                 } else {
                     cargarItems(c[0].id, null, false, 0)
                     if (m == 0) {
