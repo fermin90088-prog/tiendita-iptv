@@ -28,6 +28,8 @@
 
         <activity android:name=".BrowseActivity" android:exported="false" />
 
+        <activity android:name=".DetalleActivity" android:exported="false" />
+
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
