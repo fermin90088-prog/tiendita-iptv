@@ -16,7 +16,7 @@ class Item(val id: String, val name: String, val ext: String, val img: String = 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
-    val EMBEDDED = listOf("http://luzaprendida.online:80", "http://bacanostyle.online:80", "http://mazcurate.online:80", "http://tebasmalnacido.store:80")
+    val EMBEDDED = listOf("http://bacanostyle.online:80", "http://mazcurate.online:80", "http://tebasmalnacido.store:80")
 
     var base = ""
     var user = ""
