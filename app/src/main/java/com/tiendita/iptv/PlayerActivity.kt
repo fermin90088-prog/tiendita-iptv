@@ -102,7 +102,7 @@ class PlayerActivity : Activity() {
             titulo.visibility = if (v == View.VISIBLE) View.VISIBLE else View.GONE
         })
 
-        val http = OkHttpDataSource.Factory(Api.cliente).setUserAgent(Api.ua)
+        val http = OkHttpDataSource.Factory(Api.clienteReproductor).setUserAgent(Api.ua)
         val carga = DefaultLoadControl.Builder()
             .setBufferDurationsMs(25000, 60000, 3000, 8000)
             .build()
