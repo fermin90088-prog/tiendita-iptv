@@ -277,7 +277,7 @@ class MainActivity : Activity() {
                 if (isFinishing) return@runOnUiThread
                 when (r) {
                     "ok" -> {
-                        startActivity(Intent(this, BrowseActivity::class.java))
+                        startActivity(Intent(this, InicioActivity::class.java))
                         finish()
                     }
                     "bad" -> mostrar("Usuario o contraseña incorrectos")
