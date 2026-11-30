@@ -55,6 +55,16 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
 
+        // Si la app se cierra sola, guarda el motivo para verlo en el diagnostico
+        val previo = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                Api.guardarFallo(applicationContext, e)
+            } catch (x: Exception) {
+            }
+            previo?.uncaughtException(t, e)
+        }
+
         val scroll = ScrollView(this)
         scroll.isFillViewport = true
         scroll.setBackgroundResource(R.drawable.fondo_app)
@@ -151,7 +161,7 @@ class MainActivity : Activity() {
         tarjeta.addView(diag)
 
         val verVersion = TextView(this)
-        verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
+        verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName + " · " + BuildInfo.nombre
         verVersion.setTextColor(Color.parseColor("#66FFFFFF"))
         verVersion.textSize = 12f
         verVersion.gravity = Gravity.CENTER
@@ -211,7 +221,7 @@ class MainActivity : Activity() {
         rueda.visibility = View.VISIBLE
         Thread {
             val t = try {
-                Api.diagnostico(usuario.text.toString().trim(), clave.text.toString().trim())
+                Api.diagnostico(usuario.text.toString().trim(), clave.text.toString().trim(), this)
             } catch (e: Exception) {
                 "Error: " + e
             }
@@ -246,6 +256,7 @@ class MainActivity : Activity() {
             return
         }
         boton.isEnabled = false
+        Api.progreso = { t -> runOnUiThread { if (!isFinishing) estado.text = t } }
         estado.setTextColor(Color.LTGRAY)
         estado.text = "Conectando... puede tardar unos segundos"
         boton.text = "CONECTANDO..."
