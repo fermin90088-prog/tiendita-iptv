@@ -18,6 +18,16 @@ object Api {
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
     val EMBEDDED = listOf("http://bacanostyle.online:80", "http://mazcurate.online:80", "http://tebasmalnacido.store:80")
 
+    // Identificacion con la que la app pide al servidor. Si una falla, en el siguiente intento prueba otra.
+    const val UA_VLC = "VLC/3.0.20 LibVLC/3.0.20"
+    val UAS = listOf(
+        UA_VLC,
+        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+        "okhttp/4.12.0"
+    )
+    @Volatile
+    var ua: String = UA_VLC
+
     var base = ""
     var user = ""
     var pass = ""
@@ -36,11 +46,13 @@ object Api {
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    private fun get(url: String, timeout: Int = 15000): String {
+    private fun get(url: String, timeout: Int = 15000, agente: String = ua): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout
         c.readTimeout = timeout * 2
-        c.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        c.setRequestProperty("User-Agent", agente)
+        c.setRequestProperty("Connection", "close")
+        c.useCaches = false
         try {
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -71,9 +83,9 @@ object Api {
     private fun nombreCorto(s: String): String =
         s.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":")
 
-    private fun probar(s: String, u: String, p: String, timeout: Int): Res {
+    private fun probar(s: String, u: String, p: String, timeout: Int, agente: String): Res {
         return try {
-            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), timeout))
+            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), timeout, agente))
             val ui = j.optJSONObject("user_info")
             if (ui != null && ui.optInt("auth") == 1) {
                 if (ui.optString("status") != "Active") Res(s, "exp")
@@ -85,7 +97,16 @@ object Api {
                 is java.net.UnknownHostException -> "no encuentra el dominio"
                 is java.net.ConnectException -> "conexion rechazada"
                 is org.json.JSONException -> "respuesta rara"
-                else -> (e.message ?: e.javaClass.simpleName).take(40)
+                else -> {
+                    val msg = e.message ?: e.javaClass.simpleName
+                    when {
+                        msg.contains("end of stream", true) -> "el servidor cierra la conexion"
+                        msg.contains("reset", true) -> "conexion cortada"
+                        msg.contains("Cleartext", true) -> "http no permitido"
+                        msg.contains("HTTP response code", true) -> "error " + msg.substringAfter("code:").trim().take(3)
+                        else -> msg.substringBefore("http").trim().ifEmpty { e.javaClass.simpleName }.take(40)
+                    }
+                }
             }
             Res(s, "net", "", nombreCorto(s) + ": " + causa)
         }
@@ -98,12 +119,13 @@ object Api {
         val lista = servers(ctx)
         dominios = lista
         ultimoError = ""
-        for (ronda in 0..1) {
-            val timeout = if (ronda == 0) 8000 else 15000
+        for (ronda in 0..2) {
+            val timeout = if (ronda == 0) 8000 else if (ronda == 1) 12000 else 15000
+            val agente = UAS[ronda]
             val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
             try {
                 val cs = ExecutorCompletionService<Res>(pool)
-                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout) })
+                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout, agente) })
                 var rechazado = false
                 var caducada = false
                 val errores = ArrayList<String>()
@@ -114,8 +136,9 @@ object Api {
                         hostXui = r.hostXui
                         user = u
                         pass = p
+                        ua = agente
                         ctx.getSharedPreferences("tiendita", 0).edit()
-                            .putString("last", r.s).putString("u", u).putString("p", p).apply()
+                            .putString("ua", agente).putString("last", r.s).putString("u", u).putString("p", p).apply()
                         return "ok"
                     } else if (r.estado == "exp") caducada = true
                     else if (r.estado == "bad") rechazado = true
@@ -123,11 +146,11 @@ object Api {
                 }
                 if (caducada) return "exp"
                 if (rechazado) return "bad"
-                ultimoError = errores.joinToString(" · ")
+                ultimoError = errores.joinToString(" · ") + " [intento " + (ronda + 1) + "]"
             } finally {
                 pool.shutdownNow()
             }
-            if (ronda == 0) Thread.sleep(1200)
+            if (ronda < 2) Thread.sleep(1200)
         }
         return "net"
     }
@@ -139,6 +162,7 @@ object Api {
         val u = sp.getString("u", null)
         val p = sp.getString("p", null)
         val ultimo = sp.getString("last", null)
+        sp.getString("ua", null)?.let { ua = it }
         if (u == null || p == null || ultimo == null) return false
         user = u
         pass = p
