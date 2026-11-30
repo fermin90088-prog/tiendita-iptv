@@ -90,6 +90,15 @@ class MainActivity : Activity() {
         val marca = ImageView(this)
         marca.setImageResource(R.drawable.marca)
         tarjeta.addView(marca, LinearLayout.LayoutParams(dp(110), dp(110)))
+        val pulso = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+            marca,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.07f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.07f)
+        )
+        pulso.duration = 1600
+        pulso.repeatCount = android.animation.ValueAnimator.INFINITE
+        pulso.repeatMode = android.animation.ValueAnimator.REVERSE
+        pulso.start()
 
         val nombre = ImageView(this)
         nombre.setImageResource(R.drawable.nombre)
@@ -248,6 +257,7 @@ class MainActivity : Activity() {
         boton.isEnabled = true
         boton.text = "ENTRAR"
         rueda.visibility = View.GONE
+        android.animation.ObjectAnimator.ofFloat(estado, "translationX", 0f, -16f, 16f, -10f, 10f, 0f).setDuration(400).start()
     }
 
     private fun entrar(u: String, p: String) {
