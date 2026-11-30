@@ -235,7 +235,9 @@ class BrowseActivity : Activity() {
         val btnRecargar = chip(if (movil) "↻" else "Recargar") { recargar(true) }
         val btnSalir = chip("Salir") {
             Api.logout(this)
-            startActivity(Intent(this, MainActivity::class.java))
+            val i2 = Intent(this, MainActivity::class.java)
+            i2.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            startActivity(i2)
             finish()
         }
 
@@ -349,8 +351,10 @@ class BrowseActivity : Activity() {
             true
         }
 
+        modo = intent.getIntExtra("modo", 0)
         refrescarChips()
         cargarCats()
+        if (intent.getBooleanExtra("buscar", false)) buscar.requestFocus()
         reloj.postDelayed(chequeoDiario, 3600000L)
     }
 
