@@ -30,6 +30,7 @@ private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 class BrowseActivity : Activity() {
     private var modo = 0
+    private var esMovil = false
     private lateinit var listaCats: ListView
     private lateinit var grid: GridView
     private lateinit var estado: TextView
@@ -92,7 +93,8 @@ class BrowseActivity : Activity() {
                 val ctx = this@BrowseActivity
                 val raiz = LinearLayout(ctx)
                 raiz.orientation = LinearLayout.VERTICAL
-                raiz.setPadding(dp(6), dp(6), dp(6), dp(6))
+                raiz.setPadding(dp(6), dp(6), dp(6), dp(8))
+                raiz.setBackgroundResource(R.drawable.tarjeta_bg)
 
                 val marco = FrameLayout(ctx)
                 val img = ImageView(ctx)
@@ -162,7 +164,7 @@ class BrowseActivity : Activity() {
         val t = TextView(this)
         t.text = texto
         t.setTextColor(Color.WHITE)
-        t.textSize = 16f
+        t.textSize = if (esMovil) 14f else 16f
         t.typeface = Typeface.DEFAULT_BOLD
         t.gravity = Gravity.CENTER
         t.setPadding(dp(18), dp(9), dp(18), dp(9))
@@ -189,24 +191,27 @@ class BrowseActivity : Activity() {
         root.setBackgroundResource(R.drawable.fondo_app)
         root.setPadding(dp(24), dp(12), dp(24), dp(8))
 
+        esMovil = resources.configuration.screenWidthDp < 600
+        val movil = esMovil
+        root.setPadding(dp(if (movil) 12 else 24), dp(if (movil) 8 else 12), dp(if (movil) 12 else 24), dp(8))
+
         val cab = LinearLayout(this)
         cab.orientation = LinearLayout.HORIZONTAL
         cab.gravity = Gravity.CENTER_VERTICAL
 
         val m = ImageView(this)
         m.setImageResource(R.drawable.marca)
-        cab.addView(m, LinearLayout.LayoutParams(dp(46), dp(46)))
+        cab.addView(m, LinearLayout.LayoutParams(dp(if (movil) 38 else 46), dp(if (movil) 38 else 46)))
 
         val n = ImageView(this)
         n.setImageResource(R.drawable.nombre)
-        val lpn = LinearLayout.LayoutParams(dp(150), dp(30))
-        lpn.setMargins(dp(10), 0, dp(20), 0)
+        val lpn = LinearLayout.LayoutParams(dp(if (movil) 130 else 150), dp(if (movil) 26 else 30))
+        lpn.setMargins(dp(10), 0, dp(if (movil) 0 else 20), 0)
         cab.addView(n, lpn)
 
         chips.add(chip("TV en vivo") { cambiar(0) })
         chips.add(chip("Películas") { cambiar(1) })
         chips.add(chip("Series") { cambiar(2) })
-        for (c in chips) cab.addView(c)
 
         buscar = EditText(this)
         buscar.hint = "Buscar..."
@@ -217,17 +222,41 @@ class BrowseActivity : Activity() {
         buscar.setBackgroundResource(R.drawable.campo)
         buscar.setPadding(dp(16), dp(8), dp(16), dp(8))
         buscar.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        val lps = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lps.setMargins(dp(12), 0, dp(12), 0)
-        cab.addView(buscar, lps)
 
-        cab.addView(chip("Recargar") { recargar(true) })
-        cab.addView(chip("Salir") {
+        val btnRecargar = chip(if (movil) "↻" else "Recargar") { recargar(true) }
+        val btnSalir = chip("Salir") {
             Api.logout(this)
             startActivity(Intent(this, MainActivity::class.java))
             finish()
-        })
-        root.addView(cab, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+
+        if (movil) {
+            cab.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            cab.addView(btnRecargar)
+            cab.addView(btnSalir)
+            root.addView(cab, LinearLayout.LayoutParams(MATCH, WRAP))
+            val pestanas = LinearLayout(this)
+            pestanas.orientation = LinearLayout.HORIZONTAL
+            for (c in chips) {
+                val lpc2 = LinearLayout.LayoutParams(0, WRAP, 1f)
+                lpc2.setMargins(dp(3), 0, dp(3), 0)
+                pestanas.addView(c, lpc2)
+            }
+            val lpp = LinearLayout.LayoutParams(MATCH, WRAP)
+            lpp.topMargin = dp(8)
+            root.addView(pestanas, lpp)
+            val lpb2 = LinearLayout.LayoutParams(MATCH, WRAP)
+            lpb2.topMargin = dp(8)
+            root.addView(buscar, lpb2)
+        } else {
+            for (c in chips) cab.addView(c)
+            val lps = LinearLayout.LayoutParams(0, WRAP, 1f)
+            lps.setMargins(dp(12), 0, dp(12), 0)
+            cab.addView(buscar, lps)
+            cab.addView(btnRecargar)
+            cab.addView(btnSalir)
+            root.addView(cab, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
 
         scrollCats = HorizontalScrollView(this)
         scrollCats.isHorizontalScrollBarEnabled = false
@@ -348,8 +377,8 @@ class BrowseActivity : Activity() {
 
     private fun refrescarChips() {
         for (i in 0 until 3) chips[i].isSelected = (i == modo)
-        listaCats.visibility = if (modo == 0) View.VISIBLE else View.GONE
-        scrollCats.visibility = if (modo == 0) View.GONE else View.VISIBLE
+        listaCats.visibility = if (modo == 0 && !esMovil) View.VISIBLE else View.GONE
+        scrollCats.visibility = if (modo == 0 && !esMovil) View.GONE else View.VISIBLE
         scrollPlat.visibility = if (modo == 0) View.GONE else View.VISIBLE
         favIds = Guardado.favoritos(this, modo).map { it.id }.toHashSet()
     }
@@ -385,7 +414,9 @@ class BrowseActivity : Activity() {
                     estado.text = "No se pudieron cargar las categorías"
                 } else {
                     cargarItems(c[0].id, null, false, 0)
-                    if (m == 0) listaCats.requestFocus() else {
+                    if (m == 0) {
+                        if (esMovil) armarChipsLive(cats) else listaCats.requestFocus()
+                    } else {
                         armarChipsCats(c)
                         armarChipsPlat()
                     }
@@ -413,10 +444,29 @@ class BrowseActivity : Activity() {
                 adItems.datos = res
                 adItems.notifyDataSetChanged()
                 grid.setSelection(0)
+                aparecer()
                 estado.text = if (res.isEmpty()) "No hay resultados" else res.size.toString() + " resultados · mantén pulsado OK para añadir a favoritos"
                 if (enfocar && res.isNotEmpty()) grid.requestFocus()
             }
         }.start()
+    }
+
+    private fun armarChipsLive(todas: List<Item>) {
+        filaCats.removeAllViews()
+        for (i in todas.indices) {
+            val t = chip(todas[i].name) {
+                for (k in 0 until filaCats.childCount) filaCats.getChildAt(k).isSelected = (k == i)
+                adCats.sel = i
+                if (todas[i].id == "__fav") mostrarFavoritos() else cargarItems(todas[i].id, null, true)
+            }
+            t.isSelected = (i == (if (todas.size > 1) 1 else 0))
+            filaCats.addView(t)
+        }
+    }
+
+    private fun aparecer() {
+        grid.alpha = 0.2f
+        grid.animate().alpha(1f).setDuration(220).start()
     }
 
     private fun armarChipsCats(c: List<Item>) {
@@ -493,6 +543,7 @@ class BrowseActivity : Activity() {
                 adItems.datos = res
                 adItems.notifyDataSetChanged()
                 grid.setSelection(0)
+                aparecer()
                 estado.text = if (res.isEmpty()) "No hay títulos" else res.size.toString() + " títulos"
                 if (res.isNotEmpty()) grid.requestFocus()
             }
@@ -504,6 +555,7 @@ class BrowseActivity : Activity() {
         adItems.datos = res
         adItems.notifyDataSetChanged()
         grid.setSelection(0)
+                aparecer()
         estado.text = if (res.isEmpty()) vacio else res.size.toString() + " títulos · mantén pulsado OK para quitar"
         if (res.isNotEmpty()) grid.requestFocus()
     }
