@@ -1,6 +1,7 @@
 package com.tiendita.iptv
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -138,6 +139,17 @@ class MainActivity : Activity() {
         tarjeta.addView(rueda, LinearLayout.LayoutParams(dp(32), dp(32)))
         tarjeta.addView(estado)
 
+        val diag = TextView(this)
+        diag.text = "Diagnóstico de conexión"
+        diag.setTextColor(Color.parseColor("#FFC83D"))
+        diag.textSize = 14f
+        diag.gravity = Gravity.CENTER
+        diag.setPadding(0, dp(14), 0, dp(4))
+        diag.isFocusable = true
+        diag.isClickable = true
+        diag.setOnClickListener { diagnosticar() }
+        tarjeta.addView(diag)
+
         val verVersion = TextView(this)
         verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
         verVersion.setTextColor(Color.parseColor("#66FFFFFF"))
@@ -191,6 +203,33 @@ class MainActivity : Activity() {
             clave.setText(p)
             entrar(u, p)
         }
+    }
+
+    private fun diagnosticar() {
+        estado.setTextColor(Color.LTGRAY)
+        estado.text = "Haciendo el diagnóstico..."
+        rueda.visibility = View.VISIBLE
+        Thread {
+            val t = try {
+                Api.diagnostico(usuario.text.toString().trim(), clave.text.toString().trim())
+            } catch (e: Exception) {
+                "Error: " + e
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                rueda.visibility = View.GONE
+                estado.text = ""
+                val tv = TextView(this)
+                tv.text = t
+                tv.setTextColor(Color.WHITE)
+                tv.textSize = 12f
+                tv.typeface = Typeface.MONOSPACE
+                tv.setPadding(dp(16), dp(12), dp(16), dp(12))
+                val sv = ScrollView(this)
+                sv.addView(tv)
+                AlertDialog.Builder(this).setTitle("Diagnóstico").setView(sv).setPositiveButton("Cerrar", null).show()
+            }
+        }.start()
     }
 
     private fun mostrar(t: String) {
