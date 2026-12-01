@@ -38,6 +38,8 @@
                 android:resource="@xml/rutas" />
         </provider>
 
+        <activity android:name=".ActualizacionActivity" android:exported="false" android:launchMode="singleTask" />
+
         <activity android:name=".InicioActivity" android:exported="false" />
 
         <activity android:name=".BrowseActivity" android:exported="false" />
