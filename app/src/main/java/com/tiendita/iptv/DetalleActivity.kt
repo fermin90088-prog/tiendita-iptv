@@ -66,7 +66,8 @@ class DetalleActivity : Activity() {
         val movil = resources.configuration.screenWidthDp < 600
 
         val raiz = FrameLayout(this)
-        raiz.setBackgroundResource(R.drawable.fondo_app)
+        raiz.setBackgroundColor(Color.parseColor("#070B18"))
+        raiz.addView(AuroraView(this), FrameLayout.LayoutParams(MATCH_D, MATCH_D))
 
         val alto = (resources.displayMetrics.heightPixels * 0.62f).toInt()
         fondo = ImageView(this)
