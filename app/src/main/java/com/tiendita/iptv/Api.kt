@@ -246,13 +246,14 @@ object Api {
 
     fun guardarFallo(ctx: Context, e: Throwable) {
         val txt = e.javaClass.name + ": " + (e.message ?: "") + " @ " + (e.stackTrace.firstOrNull()?.toString() ?: "")
-        ctx.getSharedPreferences("tiendita", 0).edit().putString("fallo", txt.take(300)).apply()
+        ctx.getSharedPreferences("tiendita", 0).edit().putString("fallo", txt.take(300)).putBoolean("fallo_nuevo", true).apply()
     }
 
     fun diagnostico(u: String, p: String, ctx: Context? = null): String {
         val sb = StringBuilder()
         fun linea(t: String) { sb.append(t).append('\n') }
         linea("Version " + BuildInfo.nombre)
+        linea("Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ") · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
         ctx?.getSharedPreferences("tiendita", 0)?.getString("fallo", null)?.let { linea("Ultimo cierre inesperado: " + it) }
         try {
             val t = System.currentTimeMillis()
