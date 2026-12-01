@@ -356,6 +356,15 @@ object Api {
         }
     }
 
+    // Interruptor en servidores.json: "actualizacion_obligatoria": true o false. Si no se puede leer, es obligatoria.
+    fun actualizacionObligatoria(): Boolean {
+        return try {
+            JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 4000)).optBoolean("actualizacion_obligatoria", true)
+        } catch (e: Exception) {
+            true
+        }
+    }
+
     // El aviso viejo (un texto pequeno en la entrada) ya no se usa: ahora lo hace el Actualizador
     fun versionNueva(actual: Int): Int? = null
 
