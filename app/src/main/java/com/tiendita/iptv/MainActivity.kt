@@ -67,7 +67,7 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this)
         scroll.isFillViewport = true
-        scroll.setBackgroundResource(R.drawable.fondo_app)
+        scroll.setBackgroundColor(Color.TRANSPARENT)
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -89,7 +89,10 @@ class MainActivity : Activity() {
 
         val marca = ImageView(this)
         marca.setImageResource(R.drawable.marca)
-        tarjeta.addView(marca, LinearLayout.LayoutParams(dp(110), dp(110)))
+        val caja = FrameLayout(this)
+        caja.addView(AnilloView(this), FrameLayout.LayoutParams(dp(150), dp(150)))
+        caja.addView(marca, FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER))
+        tarjeta.addView(caja, LinearLayout.LayoutParams(dp(150), dp(150)))
         val pulso = android.animation.ObjectAnimator.ofPropertyValuesHolder(
             marca,
             android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.07f),
@@ -206,7 +209,10 @@ class MainActivity : Activity() {
             }
         }.start()
 
-        setContentView(scroll)
+        val fondoVivo = FrameLayout(this)
+        fondoVivo.addView(AuroraView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        fondoVivo.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(fondoVivo)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
         clave.setOnEditorActionListener { _, _, _ ->
