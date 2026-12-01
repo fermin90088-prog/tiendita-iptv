@@ -4,6 +4,9 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -30,6 +33,17 @@ class AuroraView(ctx: Context) : View(ctx) {
     }
     private val esTv: Boolean = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
     private val intervalo: Long = if (esTv) 50L else 32L
+
+    // Particulas de luz que suben despacio y brillan
+    private val nPart: Int = if (estatico) 0 else if (esTv) 10 else 24
+    private val rnd = java.util.Random(11)
+    private val px = FloatArray(nPart) { rnd.nextFloat() }
+    private val py = FloatArray(nPart) { rnd.nextFloat() }
+    private val pr = FloatArray(nPart) { (1.2f + rnd.nextFloat() * 3.2f) * ctx.resources.displayMetrics.density }
+    private val pk = IntArray(nPart) { 1 + rnd.nextInt(3) }
+    private val pj = IntArray(nPart) { 1 + rnd.nextInt(4) }
+    private val pc = IntArray(nPart) { colores[rnd.nextInt(4)] }
+    private val pp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 30000
         repeatCount = ValueAnimator.INFINITE
@@ -78,6 +92,13 @@ class AuroraView(ctx: Context) : View(ctx) {
             m.setTranslate(cx, cy)
             shaders[i]?.setLocalMatrix(m)
             c.drawRect(0f, 0f, w, h, pinturas[i])
+        }
+        for (i in 0 until nPart) {
+            val y = (((py[i] - t * pk[i]) % 1f) + 1f) % 1f
+            val x = px[i] + 0.025f * Math.sin((t * tau * pj[i] + i).toDouble()).toFloat()
+            val tw = 0.5f + 0.5f * Math.sin((t * tau * pj[i] * 2 + i * 1.3f).toDouble()).toFloat()
+            pp.color = (pc[i] and 0x00FFFFFF) or ((40 + (110 * tw).toInt()) shl 24)
+            c.drawCircle(x * w, y * h, pr[i], pp)
         }
     }
 }
@@ -132,6 +153,61 @@ class AnilloView(ctx: Context) : View(ctx) {
         c.rotate(ang, cx, cy)
         c.drawCircle(cx, cy, r, p2)
         c.drawCircle(cx, cy, r, p1)
+        c.restore()
+    }
+}
+
+// Boton con un destello de luz que lo cruza cada pocos segundos.
+class BotonBrillo(ctx: Context) : android.widget.Button(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var fase = 0f
+    private val ruta = Path()
+    private val rect = RectF()
+    private val radio = 14f * ctx.resources.displayMetrics.density
+    private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 3400
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            fase = it.animatedValue as Float
+            if (fase > 0.55f) invalidate()
+        }
+    }
+
+    init {
+        setAllCaps(false)
+        stateListAnimator = null
+        minHeight = 0
+        minWidth = 0
+        minimumHeight = 0
+        minimumWidth = 0
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        anim.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        anim.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        if (fase < 0.55f || !isEnabled) return
+        val k = (fase - 0.55f) / 0.45f
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val ancho = w * 0.35f
+        val x = -ancho + (w + ancho * 2f) * k
+        rect.set(0f, 0f, w, h)
+        ruta.reset()
+        ruta.addRoundRect(rect, radio, radio, Path.Direction.CW)
+        c.save()
+        c.clipPath(ruta)
+        p.shader = LinearGradient(x, 0f, x + ancho, h * 0.4f, intArrayOf(0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, p)
         c.restore()
     }
 }
