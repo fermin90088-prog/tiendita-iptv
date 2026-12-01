@@ -321,6 +321,7 @@ class InicioActivity : Activity() {
         }
 
         setContentView(raiz)
+        Actualizador.comprobar(this, raiz)
         scroll.viewTreeObserver.addOnScrollChangedListener {
             val y = scroll.scrollY * 0.4f
             fondoA.translationY = y
