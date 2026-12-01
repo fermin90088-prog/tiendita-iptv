@@ -170,7 +170,13 @@ class PlayerActivity : Activity() {
 
         vista.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             h.removeCallbacks(ocultar)
-            barra.visibility = if (v == View.VISIBLE) View.VISIBLE else View.GONE
+            if (v == View.VISIBLE) {
+                barra.alpha = 0f
+                barra.visibility = View.VISIBLE
+                barra.animate().alpha(1f).setDuration(220).start()
+            } else {
+                barra.visibility = View.GONE
+            }
         })
 
         // Gestos: toque = mostrar u ocultar controles, doble toque = +-10 s, deslizar = brillo (izquierda) y volumen (derecha)
