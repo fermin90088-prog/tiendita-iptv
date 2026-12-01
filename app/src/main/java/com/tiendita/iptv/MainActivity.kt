@@ -117,6 +117,11 @@ class MainActivity : Activity() {
         caja.addView(AnilloView(this), FrameLayout.LayoutParams(dp(150), dp(150)))
         caja.addView(marca, FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER))
         tarjeta.addView(caja, LinearLayout.LayoutParams(dp(150), dp(150)))
+        caja.alpha = 0f
+        caja.scaleX = 0.4f
+        caja.scaleY = 0.4f
+        caja.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(80).setDuration(750)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
         val pulso = android.animation.ObjectAnimator.ofPropertyValuesHolder(
             marca,
             android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.07f),
@@ -163,7 +168,7 @@ class MainActivity : Activity() {
         lpv.gravity = Gravity.START
         tarjeta.addView(ver, lpv)
 
-        boton = Button(this)
+        boton = BotonBrillo(this)
         boton.text = "ENTRAR"
         boton.textSize = 18f
         boton.typeface = Typeface.DEFAULT_BOLD
