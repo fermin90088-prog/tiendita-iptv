@@ -1,5 +1,5 @@
 package com.tiendita.iptv
 
 object BuildInfo {
-    const val nombre = "nueva (prueba 5)"
+    const val nombre = "2.0"
 }
