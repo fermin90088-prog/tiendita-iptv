@@ -332,7 +332,18 @@ object Api {
 
     const val DESCARGA = "https://github.com/fermin90088-prog/tiendita-iptv/releases/latest/download/tiendita-iptv.apk"
 
-    fun versionNueva(actual: Int): Int? = null
+    const val RELEASE_API = "https://api.github.com/repos/fermin90088-prog/tiendita-iptv/releases/latest"
+
+    // Devuelve el numero de la ultima version publicada si es mayor que la instalada; si no, o si falla, null.
+    fun versionNueva(actual: Int): Int? {
+        return try {
+            val j = JSONObject(get(RELEASE_API, 5000))
+            val n = j.optString("tag_name").removePrefix("v").toIntOrNull() ?: return null
+            if (n > actual) n else null
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     fun limpiarCache() {
         cacheTodos.clear()
