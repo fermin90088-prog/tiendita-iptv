@@ -6,8 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.widget.ImageView
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.Request
 import java.util.concurrent.Executors
 
 object Imagenes {
@@ -38,11 +37,11 @@ object Imagenes {
 
     private fun descargar(url: String, ancho: Int): Bitmap? {
         return try {
-            val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 8000
-            c.readTimeout = 10000
-            c.setRequestProperty("User-Agent", "Mozilla/5.0")
-            val bytes = c.inputStream.use { it.readBytes() }
+            val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+            val bytes = Api.clienteReproductor.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return null
+                r.body?.bytes() ?: return null
+            }
             val o = BitmapFactory.Options()
             o.inJustDecodeBounds = true
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
