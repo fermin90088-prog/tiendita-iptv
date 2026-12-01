@@ -65,6 +65,12 @@ object Api {
     var cola: List<Item> = emptyList()
     var pos = 0
 
+    // Episodios de la serie que se esta viendo, para pasar al siguiente solo
+    var colaEp: List<Item> = emptyList()
+    var posEp = -1
+    var tituloSerie = ""
+    var imgSerie = ""
+
     var platV: Map<String, String> = emptyMap()
     var platS: Map<String, String> = emptyMap()
     private var platListo = false
@@ -220,7 +226,8 @@ object Api {
                         pass = p
                         ua = agente
                         ctx.getSharedPreferences("tiendita", 0).edit()
-                            .putString("ua", agente).putString("last", r.s).putString("u", u).putString("p", p).apply()
+                            .putString("ua", agente).putString("last", r.s).apply()
+                        Seguro.guardar(ctx, u, p)
                         return "ok"
                     } else if (r.estado == "exp") caducada = true
                     else if (r.estado == "bad") rechazado = true
@@ -310,8 +317,9 @@ object Api {
     fun restaurar(ctx: Context): Boolean {
         if (base.isNotEmpty() && user.isNotEmpty()) return true
         val sp = ctx.getSharedPreferences("tiendita", 0)
-        val u = sp.getString("u", null)
-        val p = sp.getString("p", null)
+        val cr = Seguro.leer(ctx)
+        val u = cr?.first
+        val p = cr?.second
         val ultimo = sp.getString("last", null)
         sp.getString("ua", null)?.let { ua = it }
         if (u == null || p == null || ultimo == null) return false
@@ -332,7 +340,7 @@ object Api {
     }
 
     fun logout(ctx: Context) {
-        ctx.getSharedPreferences("tiendita", 0).edit().remove("u").remove("p").apply()
+        Seguro.borrar(ctx)
         base = ""
         cacheTodos.clear()
     }
