@@ -336,7 +336,30 @@ object Api {
     const val RELEASE_API = "https://api.github.com/repos/fermin90088-prog/tiendita-iptv/releases/latest"
 
     // Devuelve el numero de la ultima version publicada si es mayor que la instalada; si no, o si falla, null.
-    fun versionNueva(actual: Int): Int? {
+    // Numero de la ultima version publicada. Lee la redireccion de la pagina de releases (sin limites de la API) y,
+    // si falla, pregunta a la API de GitHub.
+    fun ultimaVersion(): Int? {
+        try {
+            val c = clienteReproductor.newBuilder().followRedirects(false).followSslRedirects(false).build()
+            val req = Request.Builder().url("https://github.com/fermin90088-prog/tiendita-iptv/releases/latest").header("User-Agent", "Mozilla/5.0").build()
+            c.newCall(req).execute().use { r ->
+                val loc = r.header("Location") ?: ""
+                val n = loc.substringAfterLast("/tag/", "").removePrefix("v").toIntOrNull()
+                if (n != null) return n
+            }
+        } catch (e: Exception) {
+        }
+        return try {
+            JSONObject(get(RELEASE_API, 5000)).optString("tag_name").removePrefix("v").toIntOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // El aviso viejo (un texto pequeno en la entrada) ya no se usa: ahora lo hace el Actualizador
+    fun versionNueva(actual: Int): Int? = null
+
+    fun versionNuevaApi(actual: Int): Int? {
         return try {
             val j = JSONObject(get(RELEASE_API, 5000))
             val n = j.optString("tag_name").removePrefix("v").toIntOrNull() ?: return null
