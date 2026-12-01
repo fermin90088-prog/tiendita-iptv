@@ -2,23 +2,44 @@ package com.tiendita.iptv
 
 import android.content.Context
 import android.net.Uri
+import okhttp3.ConnectionPool
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.dnsoverhttps.DnsOverHttps
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.UnknownHostException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class Item(val id: String, val name: String, val ext: String, val img: String = "", val extra: String = "")
+
+class Detalle(
+    val titulo: String,
+    val plot: String,
+    val genero: String,
+    val anio: String,
+    val rating: String,
+    val duracion: String,
+    val fondo: String,
+    val portada: String,
+    val episodios: List<Item>
+)
 
 object Api {
     const val REMOTE = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/servidores.json"
     const val REMOTE_PLAT = "https://raw.githubusercontent.com/fermin90088-prog/tiendita-iptv/main/plataformas.json"
     val EMBEDDED = listOf("http://bacanostyle.online:80", "http://mazcurate.online:80", "http://tebasmalnacido.store:80")
 
-    // Identificacion con la que la app pide al servidor. Si una falla, en el siguiente intento prueba otra.
     const val UA_VLC = "VLC/3.0.20 LibVLC/3.0.20"
     val UAS = listOf(
         UA_VLC,
@@ -28,51 +49,118 @@ object Api {
     @Volatile
     var ua: String = UA_VLC
 
+    @Volatile
+    var ultimoError: String = ""
+
+    // Para que la pantalla de entrada vea en que intento va
+    @Volatile
+    var progreso: ((String) -> Unit)? = null
+
     var base = ""
     var user = ""
     var pass = ""
     private var hostXui = ""
     var dominios: List<String> = emptyList()
 
-    // Canales de la categoria abierta, para cambiar de canal en el reproductor
     var cola: List<Item> = emptyList()
     var pos = 0
 
-    // Plataforma de cada pelicula y serie (id -> "netflix,hbo")
+    // Episodios de la serie que se esta viendo, para pasar al siguiente solo
+    var colaEp: List<Item> = emptyList()
+    var posEp = -1
+    var tituloSerie = ""
+    var imgSerie = ""
+
     var platV: Map<String, String> = emptyMap()
     var platS: Map<String, String> = emptyMap()
     private var platListo = false
     private val cacheTodos = HashMap<Int, List<Item>>()
 
-    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+    private val base0: OkHttpClient = OkHttpClient.Builder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
 
-    private fun get(url: String, timeout: Int = 15000, agente: String = ua): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = timeout
-        c.readTimeout = timeout * 2
-        c.setRequestProperty("User-Agent", agente)
-        c.setRequestProperty("Connection", "close")
-        c.useCaches = false
-        try {
-            return c.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            c.disconnect()
+    private val doh: List<DnsOverHttps> = listOf(
+        DnsOverHttps.Builder().client(base0)
+            .url("https://1.1.1.1/dns-query".toHttpUrl())
+            .bootstrapDnsHosts(listOf(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1")))
+            .includeIPv6(false).build(),
+        DnsOverHttps.Builder().client(base0)
+            .url("https://8.8.8.8/dns-query".toHttpUrl())
+            .bootstrapDnsHosts(listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("8.8.4.4")))
+            .includeIPv6(false).build()
+    )
+
+    private fun resolverDoh(host: String): List<InetAddress> {
+        for (d in doh) {
+            try {
+                val r = d.lookup(host)
+                if (r.isNotEmpty()) return r
+            } catch (e: Exception) {
+            }
+        }
+        throw UnknownHostException(host)
+    }
+
+    private val dnsSoloDoh = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = resolverDoh(hostname)
+    }
+
+    private val dnsResistente = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val s = try { Dns.SYSTEM.lookup(hostname) } catch (e: UnknownHostException) { emptyList() }
+            return if (s.isNotEmpty()) s else resolverDoh(hostname)
         }
     }
 
-    // Motivo del ultimo fallo de conexion, para ensenarlo en pantalla y poder saber que falla
-    @Volatile
-    var ultimoError: String = ""
+    private fun cliente(dns: Dns, conectar: Long, leer: Long): OkHttpClient =
+        base0.newBuilder().dns(dns).connectTimeout(conectar, TimeUnit.MILLISECONDS).readTimeout(leer, TimeUnit.MILLISECONDS).build()
 
+    private val clienteSistema = cliente(Dns.SYSTEM, 8000, 16000)
+    private val clienteDoh = cliente(dnsSoloDoh, 12000, 24000)
+
+    val cliente: OkHttpClient = cliente(dnsResistente, 10000, 15000)
+
+    // Para ver canales y peliculas: reutiliza conexiones para ir mas fluido
+    val clienteReproductor: OkHttpClient = base0.newBuilder()
+        .dns(dnsResistente)
+        .connectionPool(ConnectionPool(5, 30, TimeUnit.SECONDS))
+        .connectTimeout(10000, TimeUnit.MILLISECONDS)
+        .readTimeout(20000, TimeUnit.MILLISECONDS)
+        .build()
+
+    private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+
+    private fun get(url: String, timeout: Int = 15000, agente: String = ua, c: OkHttpClient = cliente): String {
+        val req = Request.Builder().url(url).header("User-Agent", agente).header("Connection", "close").build()
+        val cc = c.newBuilder()
+            .connectTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout((timeout * 2).toLong(), TimeUnit.MILLISECONDS)
+            .build()
+        cc.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP " + r.code)
+            return r.body?.string() ?: ""
+        }
+    }
+
+    // Lista de dominios: el ultimo que funciono, los de GitHub (se guardan por si luego no hay acceso) y los de fabrica.
     private fun servers(ctx: Context): List<String> {
+        val sp = ctx.getSharedPreferences("tiendita", 0)
         val out = LinkedHashSet<String>()
-        // El dominio que funciono la ultima vez, primero
-        ctx.getSharedPreferences("tiendita", 0).getString("last", null)?.let { out.add(it) }
+        sp.getString("last", null)?.let { out.add(it) }
         try {
             val j = JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 3000))
             val a = j.getJSONArray("servidores")
-            for (i in 0 until a.length()) out.add(a.getString(i).trim().trimEnd('/'))
+            val nuevos = ArrayList<String>()
+            for (i in 0 until a.length()) nuevos.add(a.getString(i).trim().trimEnd('/'))
+            if (nuevos.isNotEmpty()) sp.edit().putString("lista", nuevos.joinToString(",")).apply()
+            out.addAll(nuevos)
         } catch (e: Exception) {
+            sp.getString("lista", null)?.split(",")?.filter { it.startsWith("http") }?.let { out.addAll(it) }
         }
         for (s in EMBEDDED) out.add(s)
         return out.toList()
@@ -83,49 +171,49 @@ object Api {
     private fun nombreCorto(s: String): String =
         s.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":")
 
-    private fun probar(s: String, u: String, p: String, timeout: Int, agente: String): Res {
+    private fun causa(e: Exception): String = when (e) {
+        is java.net.SocketTimeoutException -> "tiempo agotado"
+        is UnknownHostException -> "no encuentra el dominio"
+        is java.net.ConnectException -> "conexion rechazada"
+        is org.json.JSONException -> "respuesta rara"
+        else -> {
+            val msg = e.message ?: e.javaClass.simpleName
+            when {
+                msg.contains("end of stream", true) -> "el servidor cierra la conexion"
+                msg.contains("reset", true) -> "conexion cortada"
+                msg.contains("Cleartext", true) -> "http no permitido"
+                msg.startsWith("HTTP ") -> "error " + msg.removePrefix("HTTP ").take(3)
+                else -> msg.substringBefore("http").trim().ifEmpty { e.javaClass.simpleName }.take(40)
+            }
+        }
+    }
+
+    private fun probar(s: String, u: String, p: String, timeout: Int, agente: String, c: OkHttpClient): Res {
         return try {
-            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), timeout, agente))
+            val j = JSONObject(get(s + "/player_api.php?username=" + enc(u) + "&password=" + enc(p), timeout, agente, c))
             val ui = j.optJSONObject("user_info")
             if (ui != null && ui.optInt("auth") == 1) {
                 if (ui.optString("status") != "Active") Res(s, "exp")
                 else Res(s, "ok", j.optJSONObject("server_info")?.optString("url", "") ?: "")
             } else Res(s, "bad")
         } catch (e: Exception) {
-            val causa = when (e) {
-                is java.net.SocketTimeoutException -> "tiempo agotado"
-                is java.net.UnknownHostException -> "no encuentra el dominio"
-                is java.net.ConnectException -> "conexion rechazada"
-                is org.json.JSONException -> "respuesta rara"
-                else -> {
-                    val msg = e.message ?: e.javaClass.simpleName
-                    when {
-                        msg.contains("end of stream", true) -> "el servidor cierra la conexion"
-                        msg.contains("reset", true) -> "conexion cortada"
-                        msg.contains("Cleartext", true) -> "http no permitido"
-                        msg.contains("HTTP response code", true) -> "error " + msg.substringAfter("code:").trim().take(3)
-                        else -> msg.substringBefore("http").trim().ifEmpty { e.javaClass.simpleName }.take(40)
-                    }
-                }
-            }
-            Res(s, "net", "", nombreCorto(s) + ": " + causa)
+            Res(s, "net", "", nombreCorto(s) + ": " + causa(e))
         }
     }
 
-    // Prueba todos los dominios a la vez y entra con el primero que contesta bien.
-    // Si ninguno contesta, espera un momento y lo repite con mas tiempo.
-    // Devuelve: ok, bad (usuario o clave mal), exp (caducada), net (sin conexion)
     fun login(ctx: Context, u: String, p: String): String {
         val lista = servers(ctx)
         dominios = lista
         ultimoError = ""
         for (ronda in 0..2) {
+            progreso?.invoke("Conectando... intento " + (ronda + 1) + " de 3")
             val timeout = if (ronda == 0) 8000 else if (ronda == 1) 12000 else 15000
             val agente = UAS[ronda]
+            val c = if (ronda == 0) clienteSistema else if (ronda == 1) clienteDoh else cliente
             val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
             try {
                 val cs = ExecutorCompletionService<Res>(pool)
-                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout, agente) })
+                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout, agente, c) })
                 var rechazado = false
                 var caducada = false
                 val errores = ArrayList<String>()
@@ -138,7 +226,8 @@ object Api {
                         pass = p
                         ua = agente
                         ctx.getSharedPreferences("tiendita", 0).edit()
-                            .putString("ua", agente).putString("last", r.s).putString("u", u).putString("p", p).apply()
+                            .putString("ua", agente).putString("last", r.s).apply()
+                        Seguro.guardar(ctx, u, p)
                         return "ok"
                     } else if (r.estado == "exp") caducada = true
                     else if (r.estado == "bad") rechazado = true
@@ -150,17 +239,87 @@ object Api {
             } finally {
                 pool.shutdownNow()
             }
-            if (ronda < 2) Thread.sleep(1200)
+            if (ronda < 2) Thread.sleep(1000)
         }
         return "net"
     }
 
-    // Si Android cerro la app en segundo plano, recupera la sesion guardada sin volver a la pantalla de entrada.
+    fun guardarFallo(ctx: Context, e: Throwable) {
+        val txt = e.javaClass.name + ": " + (e.message ?: "") + " @ " + (e.stackTrace.firstOrNull()?.toString() ?: "")
+        ctx.getSharedPreferences("tiendita", 0).edit().putString("fallo", txt.take(300)).apply()
+    }
+
+    fun diagnostico(u: String, p: String, ctx: Context? = null): String {
+        val sb = StringBuilder()
+        fun linea(t: String) { sb.append(t).append('\n') }
+        linea("Version " + BuildInfo.nombre)
+        ctx?.getSharedPreferences("tiendita", 0)?.getString("fallo", null)?.let { linea("Ultimo cierre inesperado: " + it) }
+        try {
+            val t = System.currentTimeMillis()
+            val r = cliente(Dns.SYSTEM, 6000, 6000).newCall(Request.Builder().url("https://www.google.com/generate_204").build()).execute()
+            linea("Internet: ok (" + r.code + ", " + (System.currentTimeMillis() - t) + " ms)")
+            r.close()
+        } catch (e: Exception) {
+            linea("Internet: falla (" + causa(e) + ")")
+        }
+        try {
+            val t = System.currentTimeMillis()
+            get(REMOTE + "?t=" + t, 5000)
+            linea("GitHub: ok (" + (System.currentTimeMillis() - t) + " ms)")
+        } catch (e: Exception) {
+            linea("GitHub: falla (" + causa(e) + ")")
+        }
+        linea("")
+        val q = if (u.isNotEmpty() && p.isNotEmpty()) "/player_api.php?username=" + enc(u) + "&password=" + enc(p) else "/player_api.php"
+        for (s in EMBEDDED) {
+            val host = nombreCorto(s)
+            linea(host)
+            var ip: InetAddress? = null
+            try {
+                val t = System.currentTimeMillis()
+                val r = Dns.SYSTEM.lookup(host)
+                ip = r.firstOrNull { it.address.size == 4 } ?: r.firstOrNull()
+                linea("  DNS operadora: " + r.joinToString(", ") { it.hostAddress ?: "?" } + " (" + (System.currentTimeMillis() - t) + " ms)")
+            } catch (e: Exception) {
+                linea("  DNS operadora: falla (" + causa(e) + ")")
+            }
+            try {
+                val t = System.currentTimeMillis()
+                val r = resolverDoh(host)
+                linea("  DNS seguro: " + r.joinToString(", ") { it.hostAddress ?: "?" } + " (" + (System.currentTimeMillis() - t) + " ms)")
+                if (ip == null) ip = r.first()
+            } catch (e: Exception) {
+                linea("  DNS seguro: falla (" + causa(e) + ")")
+            }
+            if (ip != null) {
+                try {
+                    val t = System.currentTimeMillis()
+                    Socket().use { it.connect(InetSocketAddress(ip, 80), 6000) }
+                    linea("  Conexion al puerto 80: ok (" + (System.currentTimeMillis() - t) + " ms)")
+                } catch (e: Exception) {
+                    linea("  Conexion al puerto 80: falla (" + causa(e) + ")")
+                }
+            }
+            for (a in listOf(UAS[0], UAS[2])) {
+                try {
+                    val t = System.currentTimeMillis()
+                    val txt = get(s + q, 8000, a, clienteSistema)
+                    linea("  Respuesta (" + a.take(6) + "): ok " + txt.length + " bytes (" + (System.currentTimeMillis() - t) + " ms)")
+                } catch (e: Exception) {
+                    linea("  Respuesta (" + a.take(6) + "): falla (" + causa(e) + ")")
+                }
+            }
+            linea("")
+        }
+        return sb.toString()
+    }
+
     fun restaurar(ctx: Context): Boolean {
         if (base.isNotEmpty() && user.isNotEmpty()) return true
         val sp = ctx.getSharedPreferences("tiendita", 0)
-        val u = sp.getString("u", null)
-        val p = sp.getString("p", null)
+        val cr = Seguro.leer(ctx)
+        val u = cr?.first
+        val p = cr?.second
         val ultimo = sp.getString("last", null)
         sp.getString("ua", null)?.let { ua = it }
         if (u == null || p == null || ultimo == null) return false
@@ -171,8 +330,9 @@ object Api {
         return true
     }
 
-    const val RELEASE_API = "https://api.github.com/repos/fermin90088-prog/tiendita-iptv/releases/latest"
     const val DESCARGA = "https://github.com/fermin90088-prog/tiendita-iptv/releases/latest/download/tiendita-iptv.apk"
+
+    const val RELEASE_API = "https://api.github.com/repos/fermin90088-prog/tiendita-iptv/releases/latest"
 
     // Devuelve el numero de la ultima version publicada si es mayor que la instalada; si no, o si falla, null.
     fun versionNueva(actual: Int): Int? {
@@ -185,20 +345,34 @@ object Api {
         }
     }
 
-    // Olvida lo guardado en memoria (peliculas y series por plataforma) para volver a pedirlo al servidor.
     fun limpiarCache() {
         cacheTodos.clear()
         platListo = false
     }
 
     fun logout(ctx: Context) {
-        ctx.getSharedPreferences("tiendita", 0).edit().remove("u").remove("p").apply()
+        Seguro.borrar(ctx)
         base = ""
         cacheTodos.clear()
     }
 
-    private fun api(action: String, extra: String = ""): String =
-        get(base + "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra, 30000)
+    // Si el dominio actual falla, prueba los demas y se queda con el que conteste.
+    private fun api(action: String, extra: String = ""): String {
+        val ruta = "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra
+        try {
+            return get(base + ruta, 30000)
+        } catch (e: Exception) {
+            for (otro in (dominios + EMBEDDED).distinct().filter { it != base }) {
+                try {
+                    val r = get(otro + ruta, 20000)
+                    base = otro
+                    return r
+                } catch (e2: Exception) {
+                }
+            }
+            throw e
+        }
+    }
 
     private fun array(action: String, extra: String = ""): JSONArray {
         for (i in 0..1) {
@@ -274,6 +448,65 @@ object Api {
         }
         val mapa = if (modo == 1) platV else platS
         return todos.filter { mapa[it.id]?.split(",")?.contains(clave) == true }
+    }
+
+    private fun txt(o: JSONObject?, k: String): String {
+        if (o == null || o.isNull(k)) return ""
+        val s = o.optString(k, "").trim()
+        return if (s == "null") "" else s
+    }
+
+    // Ficha de una pelicula o serie: sinopsis, genero, ano, valoracion, fondo y, si es serie, sus episodios
+    fun detalle(modo: Int, id: String): Detalle? {
+        return try {
+            if (modo == 1) {
+                val j = JSONObject(api("get_vod_info", "&vod_id=" + enc(id)))
+                val i = j.optJSONObject("info") ?: return null
+                val bd = i.opt("backdrop_path")
+                val fondo = if (bd is JSONArray) bd.optString(0, "") else if (bd is String) bd else ""
+                Detalle(
+                    txt(i, "name"),
+                    txt(i, "plot").ifEmpty { txt(i, "description") },
+                    txt(i, "genre"),
+                    txt(i, "releasedate").ifEmpty { txt(i, "release_date") }.take(4),
+                    txt(i, "rating"),
+                    txt(i, "duration"),
+                    propia(fondo),
+                    propia(txt(i, "movie_image")),
+                    emptyList()
+                )
+            } else {
+                val j = JSONObject(api("get_series_info", "&series_id=" + enc(id)))
+                val i = j.optJSONObject("info")
+                val bd = i?.opt("backdrop_path")
+                val fondo = if (bd is JSONArray) bd.optString(0, "") else if (bd is String) bd else ""
+                val out = ArrayList<Item>()
+                val eps = j.optJSONObject("episodes")
+                if (eps != null) {
+                    val temporadas = eps.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+                    for (t in temporadas) {
+                        val arr = eps.optJSONArray(t) ?: continue
+                        for (n in 0 until arr.length()) {
+                            val e = arr.optJSONObject(n) ?: continue
+                            out.add(Item(e.optString("id"), "T" + t + " E" + e.optString("episode_num") + " - " + e.optString("title"), e.optString("container_extension", "mp4")))
+                        }
+                    }
+                }
+                Detalle(
+                    txt(i, "name"),
+                    txt(i, "plot"),
+                    txt(i, "genre"),
+                    txt(i, "releaseDate").ifEmpty { txt(i, "releasedate") }.take(4),
+                    txt(i, "rating"),
+                    txt(i, "episode_run_time"),
+                    propia(fondo),
+                    propia(txt(i, "cover")),
+                    out
+                )
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun episodios(serieId: String): List<Item> {

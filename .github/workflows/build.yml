@@ -63,6 +63,16 @@ jobs:
           path: tiendita-iptv.apk
           retention-days: 3
 
+      - name: Publicar prueba (solo fuera de main, no llega a los clientes)
+        if: github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prueba-${{ github.run_number }}
+          name: Prueba ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: tiendita-iptv.apk
+
       - name: Publicar
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2

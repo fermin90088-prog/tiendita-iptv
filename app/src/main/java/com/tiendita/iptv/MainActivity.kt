@@ -1,6 +1,7 @@
 package com.tiendita.iptv
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -54,9 +55,19 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
 
+        // Si la app se cierra sola, guarda el motivo para verlo en el diagnostico
+        val previo = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                Api.guardarFallo(applicationContext, e)
+            } catch (x: Exception) {
+            }
+            previo?.uncaughtException(t, e)
+        }
+
         val scroll = ScrollView(this)
         scroll.isFillViewport = true
-        scroll.setBackgroundResource(R.drawable.fondo_app)
+        scroll.setBackgroundColor(Color.TRANSPARENT)
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -78,7 +89,19 @@ class MainActivity : Activity() {
 
         val marca = ImageView(this)
         marca.setImageResource(R.drawable.marca)
-        tarjeta.addView(marca, LinearLayout.LayoutParams(dp(110), dp(110)))
+        val caja = FrameLayout(this)
+        caja.addView(AnilloView(this), FrameLayout.LayoutParams(dp(150), dp(150)))
+        caja.addView(marca, FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER))
+        tarjeta.addView(caja, LinearLayout.LayoutParams(dp(150), dp(150)))
+        val pulso = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+            marca,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.07f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.07f)
+        )
+        pulso.duration = 1600
+        pulso.repeatCount = android.animation.ValueAnimator.INFINITE
+        pulso.repeatMode = android.animation.ValueAnimator.REVERSE
+        pulso.start()
 
         val nombre = ImageView(this)
         nombre.setImageResource(R.drawable.nombre)
@@ -138,8 +161,19 @@ class MainActivity : Activity() {
         tarjeta.addView(rueda, LinearLayout.LayoutParams(dp(32), dp(32)))
         tarjeta.addView(estado)
 
+        val diag = TextView(this)
+        diag.text = "Diagnóstico de conexión"
+        diag.setTextColor(Color.parseColor("#FFC83D"))
+        diag.textSize = 14f
+        diag.gravity = Gravity.CENTER
+        diag.setPadding(0, dp(14), 0, dp(4))
+        diag.isFocusable = true
+        diag.isClickable = true
+        diag.setOnClickListener { diagnosticar() }
+        tarjeta.addView(diag)
+
         val verVersion = TextView(this)
-        verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName
+        verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName + " · " + BuildInfo.nombre
         verVersion.setTextColor(Color.parseColor("#66FFFFFF"))
         verVersion.textSize = 12f
         verVersion.gravity = Gravity.CENTER
@@ -175,7 +209,10 @@ class MainActivity : Activity() {
             }
         }.start()
 
-        setContentView(scroll)
+        val fondoVivo = FrameLayout(this)
+        fondoVivo.addView(AuroraView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        fondoVivo.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(fondoVivo)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
         clave.setOnEditorActionListener { _, _, _ ->
@@ -184,13 +221,41 @@ class MainActivity : Activity() {
         }
 
         val sp = getSharedPreferences("tiendita", 0)
-        val u = sp.getString("u", null)
-        val p = sp.getString("p", null)
+        val cr = Seguro.leer(this)
+        val u = cr?.first
+        val p = cr?.second
         if (u != null && p != null) {
             usuario.setText(u)
             clave.setText(p)
             entrar(u, p)
         }
+    }
+
+    private fun diagnosticar() {
+        estado.setTextColor(Color.LTGRAY)
+        estado.text = "Haciendo el diagnóstico..."
+        rueda.visibility = View.VISIBLE
+        Thread {
+            val t = try {
+                Api.diagnostico(usuario.text.toString().trim(), clave.text.toString().trim(), this)
+            } catch (e: Exception) {
+                "Error: " + e
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                rueda.visibility = View.GONE
+                estado.text = ""
+                val tv = TextView(this)
+                tv.text = t
+                tv.setTextColor(Color.WHITE)
+                tv.textSize = 12f
+                tv.typeface = Typeface.MONOSPACE
+                tv.setPadding(dp(16), dp(12), dp(16), dp(12))
+                val sv = ScrollView(this)
+                sv.addView(tv)
+                AlertDialog.Builder(this).setTitle("Diagnóstico").setView(sv).setPositiveButton("Cerrar", null).show()
+            }
+        }.start()
     }
 
     private fun mostrar(t: String) {
@@ -199,6 +264,7 @@ class MainActivity : Activity() {
         boton.isEnabled = true
         boton.text = "ENTRAR"
         rueda.visibility = View.GONE
+        android.animation.ObjectAnimator.ofFloat(estado, "translationX", 0f, -16f, 16f, -10f, 10f, 0f).setDuration(400).start()
     }
 
     private fun entrar(u: String, p: String) {
@@ -207,6 +273,7 @@ class MainActivity : Activity() {
             return
         }
         boton.isEnabled = false
+        Api.progreso = { t -> runOnUiThread { if (!isFinishing) estado.text = t } }
         estado.setTextColor(Color.LTGRAY)
         estado.text = "Conectando... puede tardar unos segundos"
         boton.text = "CONECTANDO..."
@@ -217,7 +284,7 @@ class MainActivity : Activity() {
                 if (isFinishing) return@runOnUiThread
                 when (r) {
                     "ok" -> {
-                        startActivity(Intent(this, BrowseActivity::class.java))
+                        startActivity(Intent(this, InicioActivity::class.java))
                         finish()
                     }
                     "bad" -> mostrar("Usuario o contraseña incorrectos")
