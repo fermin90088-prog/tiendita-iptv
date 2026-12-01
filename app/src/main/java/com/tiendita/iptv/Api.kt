@@ -151,7 +151,6 @@ object Api {
     private fun servers(ctx: Context): List<String> {
         val sp = ctx.getSharedPreferences("tiendita", 0)
         val out = LinkedHashSet<String>()
-        sp.getString("last", null)?.let { out.add(it) }
         try {
             val j = JSONObject(get(REMOTE + "?t=" + System.currentTimeMillis(), 3000))
             val a = j.getJSONArray("servidores")
@@ -163,6 +162,7 @@ object Api {
             sp.getString("lista", null)?.split(",")?.filter { it.startsWith("http") }?.let { out.addAll(it) }
         }
         for (s in EMBEDDED) out.add(s)
+        sp.getString("last", null)?.let { out.add(it) }
         return out.toList()
     }
 
@@ -213,20 +213,28 @@ object Api {
             val pool = Executors.newFixedThreadPool(if (lista.isEmpty()) 1 else lista.size)
             try {
                 val cs = ExecutorCompletionService<Res>(pool)
-                for (s in lista) cs.submit(Callable { probar(s, u, p, timeout, agente, c) })
+                val futs = lista.map { s -> cs.submit(Callable { probar(s, u, p, timeout, agente, c) }) }
                 var rechazado = false
                 var caducada = false
                 val errores = ArrayList<String>()
                 for (i in lista.indices) {
                     val r = cs.take().get()
                     if (r.estado == "ok") {
-                        base = r.s
-                        hostXui = r.hostXui
+                        var el = r
+                        if (r.s != lista[0]) {
+                            try {
+                                val f0 = futs[0].get(1500, TimeUnit.MILLISECONDS)
+                                if (f0.estado == "ok") el = f0
+                            } catch (e: Exception) {
+                            }
+                        }
+                        base = el.s
+                        hostXui = el.hostXui
                         user = u
                         pass = p
                         ua = agente
                         ctx.getSharedPreferences("tiendita", 0).edit()
-                            .putString("ua", agente).putString("last", r.s).apply()
+                            .putString("ua", agente).putString("last", el.s).apply()
                         Seguro.guardar(ctx, u, p)
                         return "ok"
                     } else if (r.estado == "exp") caducada = true
@@ -326,8 +334,8 @@ object Api {
         if (u == null || p == null || ultimo == null) return false
         user = u
         pass = p
-        base = ultimo
-        if (dominios.isEmpty()) dominios = (listOf(ultimo) + EMBEDDED).distinct()
+        base = sp.getString("lista", null)?.split(",")?.firstOrNull { it.startsWith("http") } ?: EMBEDDED[0]
+        if (dominios.isEmpty()) dominios = (listOf(base) + EMBEDDED + listOf(ultimo)).distinct()
         return true
     }
 
@@ -393,7 +401,7 @@ object Api {
     private fun api(action: String, extra: String = ""): String {
         val ruta = "/player_api.php?username=" + enc(user) + "&password=" + enc(pass) + "&action=" + action + extra
         try {
-            return get(base + ruta, 30000)
+            return get(base + ruta, 12000)
         } catch (e: Exception) {
             for (otro in (dominios + EMBEDDED).distinct().filter { it != base }) {
                 try {
