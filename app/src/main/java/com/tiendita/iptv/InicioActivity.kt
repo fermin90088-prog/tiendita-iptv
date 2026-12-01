@@ -5,6 +5,8 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -48,6 +50,7 @@ class InicioActivity : Activity() {
     private lateinit var rowFav: LinearLayout
     private val destacados = ArrayList<Pair<Item, Int>>()
     private var heroIdx = -1
+    private var top10Hecho = false
     private val fondos = HashMap<String, String>()
     private val plots = HashMap<String, String>()
 
@@ -89,7 +92,8 @@ class InicioActivity : Activity() {
         lado = dp(if (movil) 16 else 44)
 
         val raiz = FrameLayout(this)
-        raiz.setBackgroundResource(R.drawable.fondo_app)
+        raiz.setBackgroundColor(Color.parseColor("#070B18"))
+        raiz.addView(AuroraView(this), FrameLayout.LayoutParams(MI, MI))
 
         val scroll = ScrollView(this)
         scroll.isVerticalScrollBarEnabled = false
@@ -266,6 +270,11 @@ class InicioActivity : Activity() {
         }
 
         setContentView(raiz)
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            val y = scroll.scrollY * 0.4f
+            fondoA.translationY = y
+            fondoB.translationY = y
+        }
         btnVer.requestFocus()
         cargarFilas()
         h.postDelayed(rotar, 7000)
@@ -473,8 +482,42 @@ class InicioActivity : Activity() {
                 }
                 for ((i, x) in lista.withIndex()) f.fila.addView(tarjeta(x, modo, aw, ah, lista, i, false))
                 if (modo != 0) anadirDestacados(lista, modo)
+                if (modo == 1 && !top10Hecho) {
+                    top10Hecho = true
+                    crearTop10(lista)
+                }
             }
         }
+    }
+
+    // Fila "Top 10" con numeros enormes con degradado
+    private fun crearTop10(lista: List<Item>) {
+        val top = lista.filter { it.img.isNotEmpty() }.take(10)
+        if (top.size < 3) return
+        val aw = anchoTarjeta(1)
+        val ah = altoTarjeta(1)
+        val f = nuevaFila("🏆  Top 10", aw, ah, false)
+        for ((i, x) in top.withIndex()) {
+            val caja = FrameLayout(this)
+            val num = TextView(this)
+            num.text = (i + 1).toString()
+            num.textSize = if (movil) 96f else 120f
+            num.typeface = Typeface.DEFAULT_BOLD
+            num.includeFontPadding = false
+            num.setTextColor(Color.parseColor("#FFFFC83D"))
+            num.paint.shader = LinearGradient(
+                0f, 0f, 0f, dp(if (movil) 110 else 140).toFloat(),
+                Color.parseColor("#FFFFC83D"), Color.parseColor("#55FF4D8D"), Shader.TileMode.CLAMP
+            )
+            caja.addView(num, FrameLayout.LayoutParams(WI, WI, Gravity.BOTTOM or Gravity.START))
+            val t = tarjeta(x, 1, aw, ah, top, i, false)
+            val lp = FrameLayout.LayoutParams(aw, ah)
+            lp.setMargins(dp(if (movil) 54 else 70), dp(6), dp(5), dp(10))
+            t.layoutParams = lp
+            caja.addView(t)
+            f.fila.addView(caja, LinearLayout.LayoutParams(aw + dp(if (movil) 62 else 80), ah + dp(16)))
+        }
+        filas.addView(f.bloque, Math.min(2, filas.childCount))
     }
 
     // ---------- Destacado ----------
@@ -508,6 +551,16 @@ class InicioActivity : Activity() {
         val entra = if (frenteA) fondoB else fondoA
         val sale = if (frenteA) fondoA else fondoB
         Imagenes.cargar(entra, url, 900)
+        // Zoom lento mientras se ve (efecto cine)
+        entra.scaleX = 1f
+        entra.scaleY = 1f
+        val zoom = ObjectAnimator.ofPropertyValuesHolder(
+            entra,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.12f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.12f)
+        )
+        zoom.duration = 9000
+        zoom.start()
         entra.animate().alpha(1f).setDuration(600).start()
         sale.animate().alpha(0f).setDuration(600).start()
         frenteA = !frenteA
