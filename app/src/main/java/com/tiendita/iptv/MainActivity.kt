@@ -54,6 +54,30 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        try {
+            construir()
+        } catch (e: Throwable) {
+            mostrarFalloAlAbrir(e)
+        }
+    }
+
+    // Si algo falla al dibujar la pantalla en un aparato raro, se ve el motivo en vez de cerrarse sin mas
+    private fun mostrarFalloAlAbrir(e: Throwable) {
+        try {
+            Api.guardarFallo(applicationContext, e)
+        } catch (x: Throwable) {
+        }
+        val t = TextView(this)
+        t.setTextColor(Color.WHITE)
+        t.setBackgroundColor(Color.parseColor("#0B1020"))
+        t.textSize = 15f
+        t.setPadding(dp(24), dp(48), dp(24), dp(24))
+        t.text = "No se pudo abrir la pantalla de entrada.\n\nEnvía una captura de este mensaje:\n\n" +
+            e.javaClass.simpleName + ": " + (e.message ?: "") + "\n" + (e.stackTrace.firstOrNull()?.toString() ?: "")
+        setContentView(t)
+    }
+
+    private fun construir() {
 
         // Si la app se cierra sola, guarda el motivo para verlo en el diagnostico
         val previo = Thread.getDefaultUncaughtExceptionHandler()
@@ -72,7 +96,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER
-        root.setPadding(dp(16), dp(16), dp(16), dp(16))
+        root.setPadding(dp(16), dp(24), dp(16), dp(56))
         scroll.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val ancho = Math.min(dp(460), resources.displayMetrics.widthPixels - dp(32))
@@ -172,6 +196,13 @@ class MainActivity : Activity() {
         diag.setOnClickListener { diagnosticar() }
         tarjeta.addView(diag)
 
+        val spx = getSharedPreferences("tiendita", 0)
+        if (spx.getBoolean("fallo_nuevo", false)) {
+            spx.edit().putBoolean("fallo_nuevo", false).apply()
+            estado.setTextColor(Color.parseColor("#FFD166"))
+            estado.text = "La app se cerró sola la última vez. Pulsa «Diagnóstico de conexión» y envíanos la captura."
+        }
+
         val verVersion = TextView(this)
         verVersion.text = "Versión " + packageManager.getPackageInfo(packageName, 0).versionName + " · " + BuildInfo.nombre
         verVersion.setTextColor(Color.parseColor("#66FFFFFF"))
@@ -212,6 +243,12 @@ class MainActivity : Activity() {
         val fondoVivo = FrameLayout(this)
         fondoVivo.addView(AuroraView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         fondoVivo.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        for (i in 0 until tarjeta.childCount) {
+            val c = tarjeta.getChildAt(i)
+            c.alpha = 0f
+            c.translationY = dp(14).toFloat()
+            c.animate().alpha(1f).translationY(0f).setStartDelay(150L + i * 70L).setDuration(380).start()
+        }
         setContentView(fondoVivo)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
