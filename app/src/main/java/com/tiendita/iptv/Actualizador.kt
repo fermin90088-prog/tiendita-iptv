@@ -39,8 +39,16 @@ object Actualizador {
         Thread {
             val ultima = Api.ultimaVersion()
             if (ultima != null && ultima > actual) {
+                val obligatoria = Api.actualizacionObligatoria()
                 act.runOnUiThread {
-                    if (!act.isFinishing) mostrar(act, raiz, ultima)
+                    if (act.isFinishing) return@runOnUiThread
+                    if (obligatoria) {
+                        val i = Intent(act, ActualizacionActivity::class.java)
+                        i.putExtra("version", ultima)
+                        act.startActivity(i)
+                    } else {
+                        mostrar(act, raiz, ultima)
+                    }
                 }
             }
         }.start()
@@ -71,7 +79,7 @@ object Actualizador {
         }
     }
 
-    private fun descargar(act: Activity, version: Int, avisar: (String) -> Unit, progreso: (Int) -> Unit) {
+    fun descargar(act: Activity, version: Int, avisar: (String) -> Unit, progreso: (Int) -> Unit) {
         val previo = listo
         if (previo != null && previo.exists()) {
             instalar(act, previo, avisar)
