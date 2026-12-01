@@ -197,7 +197,7 @@ class BrowseActivity : Activity() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundResource(R.drawable.fondo_app)
+        root.setBackgroundColor(Color.TRANSPARENT)
         root.setPadding(dp(24), dp(12), dp(24), dp(8))
 
         esMovil = resources.configuration.screenWidthDp < 600
@@ -324,7 +324,10 @@ class BrowseActivity : Activity() {
         estado.setPadding(dp(8), dp(4), dp(8), 0)
         root.addView(estado, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        setContentView(root)
+        val fondoVivo = FrameLayout(this)
+        fondoVivo.addView(AuroraView(this), FrameLayout.LayoutParams(MATCH, MATCH))
+        fondoVivo.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(fondoVivo)
 
         listaCats.setOnItemClickListener { _, _, pos, _ ->
             if (pos < cats.size) {
