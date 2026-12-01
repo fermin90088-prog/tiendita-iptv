@@ -33,7 +33,7 @@ class DetalleActivity : Activity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun boton(texto: String, principal: Boolean, accion: () -> Unit): TextView {
-        val t = TextView(this)
+        val t: TextView = if (principal) BotonBrillo(this) else TextView(this)
         t.text = texto
         t.textSize = 17f
         t.typeface = Typeface.DEFAULT_BOLD
@@ -251,6 +251,9 @@ class DetalleActivity : Activity() {
     private fun alternar() {
         val ahora = Guardado.alternarFavorito(this, modo, item)
         btnFav.text = if (ahora) "★ En favoritos" else "☆ Favorito"
+        btnFav.animate().scaleX(1.25f).scaleY(1.25f).setDuration(120).withEndAction {
+            btnFav.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
+        }.start()
     }
 
     private fun empezar() {
