@@ -93,8 +93,8 @@ class PlayerActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        // Pantalla siempre encendida y sin capturas ni grabaciones del contenido
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
+        // Pantalla siempre encendida mientras se reproduce
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Api.restaurar(this)
         val url = intent.getStringExtra("url")
         if (url == null) {
