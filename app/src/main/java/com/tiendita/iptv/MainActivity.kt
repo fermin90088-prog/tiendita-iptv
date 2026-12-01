@@ -255,6 +255,7 @@ class MainActivity : Activity() {
             c.animate().alpha(1f).translationY(0f).setStartDelay(150L + i * 70L).setDuration(380).start()
         }
         setContentView(fondoVivo)
+        Actualizador.comprobar(this, fondoVivo)
 
         boton.setOnClickListener { entrar(usuario.text.toString().trim(), clave.text.toString().trim()) }
         clave.setOnEditorActionListener { _, _, _ ->
