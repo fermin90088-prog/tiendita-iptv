@@ -215,8 +215,9 @@ class MainActivity : Activity() {
         }
 
         val sp = getSharedPreferences("tiendita", 0)
-        val u = sp.getString("u", null)
-        val p = sp.getString("p", null)
+        val cr = Seguro.leer(this)
+        val u = cr?.first
+        val p = cr?.second
         if (u != null && p != null) {
             usuario.setText(u)
             clave.setText(p)
