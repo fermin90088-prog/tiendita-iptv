@@ -250,6 +250,10 @@ class DetalleActivity : Activity() {
 
     private fun reproducirEpisodio(e: Item) {
         val completo = Item(e.id, nombreSerie + " · " + e.name, e.ext, item.img)
+        Api.colaEp = episodios
+        Api.posEp = episodios.indexOfFirst { it.id == e.id }
+        Api.tituloSerie = nombreSerie
+        Api.imgSerie = item.img
         lanzar(Api.urlSerie(e.id, e.ext), completo.name, 2, completo)
     }
 
