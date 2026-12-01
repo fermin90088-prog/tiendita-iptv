@@ -2,6 +2,7 @@ package com.tiendita.iptv
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -22,6 +23,13 @@ class AuroraView(ctx: Context) : View(ctx) {
     private val m = Matrix()
     private var t = 0f
     private var ultimo = 0L
+    private val estatico: Boolean = try {
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+    } catch (e: Exception) {
+        false
+    }
+    private val esTv: Boolean = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    private val intervalo: Long = if (esTv) 50L else 32L
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 30000
         repeatCount = ValueAnimator.INFINITE
@@ -29,7 +37,7 @@ class AuroraView(ctx: Context) : View(ctx) {
         addUpdateListener {
             t = it.animatedValue as Float
             val ahora = System.currentTimeMillis()
-            if (ahora - ultimo > 32) {
+            if (ahora - ultimo > intervalo) {
                 ultimo = ahora
                 invalidate()
             }
@@ -48,7 +56,8 @@ class AuroraView(ctx: Context) : View(ctx) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        anim.start()
+        // En aparatos con poca memoria el fondo queda quieto para que todo vaya fluido
+        if (!estatico) anim.start()
     }
 
     override fun onDetachedFromWindow() {
