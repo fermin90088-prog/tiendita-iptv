@@ -3,7 +3,12 @@ package com.tiendita.iptv
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
@@ -62,12 +67,44 @@ class InicioActivity : Activity() {
         }
     }
 
+    // En el movil, al inclinarlo el fondo del destacado se desplaza un poco (efecto profundidad)
+    private var sm: SensorManager? = null
+    private var movX = 0f
+    private val inclinacion = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            if (!::fondoA.isInitialized) return
+            val destino = (-e.values[0] * dp(3)).coerceIn(-dp(18).toFloat(), dp(18).toFloat())
+            movX += (destino - movX) * 0.06f
+            fondoA.translationX = movX
+            fondoB.translationX = movX
+        }
+
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+
+    private fun registrarInclinacion() {
+        try {
+            val manager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            sm = manager
+            val s = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+            manager.registerListener(inclinacion, s, SensorManager.SENSOR_DELAY_UI)
+        } catch (e: Throwable) {
+        }
+    }
+
+    private fun pararInclinacion() {
+        try {
+            sm?.unregisterListener(inclinacion)
+        } catch (e: Throwable) {
+        }
+    }
+
     private class Fila(val bloque: LinearLayout, val fila: LinearLayout)
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun boton(texto: String, principal: Boolean, accion: () -> Unit): TextView {
-        val t = TextView(this)
+        val t: TextView = if (principal) BotonBrillo(this) else TextView(this)
         t.text = texto
         t.textSize = if (movil) 15f else 17f
         t.typeface = Typeface.DEFAULT_BOLD
@@ -243,7 +280,7 @@ class InicioActivity : Activity() {
             Api.logout(this)
             val i = Intent(this, MainActivity::class.java)
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            startActivity(i)
+            ir(i)
             finish()
         }
         val lps = LinearLayout.LayoutParams(WI, WI)
@@ -296,12 +333,14 @@ class InicioActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (movil) registrarInclinacion()
         if (::rowSeguir.isInitialized) refrescarLocales()
         h.removeCallbacks(rotar)
         h.postDelayed(rotar, 7000)
     }
 
     override fun onPause() {
+        pararInclinacion()
         h.removeCallbacks(rotar)
         super.onPause()
     }
@@ -432,6 +471,14 @@ class InicioActivity : Activity() {
             v.animate().scaleX(if (f) 1.07f else 1f).scaleY(if (f) 1.07f else 1f).setDuration(140).start()
         }
         marco.setOnClickListener { abrir(x, modo, lista, pos, reciente) }
+        marco.setOnTouchListener { v, ev ->
+            if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start()
+            } else if (ev.action == android.view.MotionEvent.ACTION_UP || ev.action == android.view.MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
         val lp = LinearLayout.LayoutParams(aw, ah)
         lp.setMargins(dp(5), dp(6), dp(5), dp(10))
         marco.layoutParams = lp
@@ -481,6 +528,9 @@ class InicioActivity : Activity() {
         val ah = altoTarjeta(modo)
         val f = nuevaFila(titulo, aw, ah, true)
         filas.addView(f.bloque)
+        f.bloque.alpha = 0f
+        f.bloque.translationY = dp(26).toFloat()
+        f.bloque.animate().alpha(1f).translationY(0f).setStartDelay(70L * filas.childCount).setDuration(450).start()
         pool.execute {
             val lista: List<Item> = try {
                 Api.items(modo, catId).take(30)
@@ -566,12 +616,12 @@ class InicioActivity : Activity() {
         val sale = if (frenteA) fondoA else fondoB
         Imagenes.cargar(entra, url, 900)
         // Zoom lento mientras se ve (efecto cine)
-        entra.scaleX = 1f
-        entra.scaleY = 1f
+        entra.scaleX = 1.08f
+        entra.scaleY = 1.08f
         val zoom = ObjectAnimator.ofPropertyValuesHolder(
             entra,
-            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.12f),
-            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.12f)
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1.08f, 1.2f),
+            android.animation.PropertyValuesHolder.ofFloat("scaleY", 1.08f, 1.2f)
         )
         zoom.duration = 9000
         zoom.start()
@@ -634,7 +684,7 @@ class InicioActivity : Activity() {
             i.putExtra("titulo", x.name)
             i.putExtra("vivo", true)
             i.putExtra("modo", -1)
-            startActivity(i)
+            ir(i)
         } else if (reciente) {
             reproducir(x, modo)
         } else {
@@ -652,7 +702,7 @@ class InicioActivity : Activity() {
         i.putExtra("id", x.id)
         i.putExtra("ext", x.ext)
         i.putExtra("img", x.img)
-        startActivity(i)
+        ir(i)
     }
 
     private fun detalle(x: Item, modo: Int) {
@@ -663,13 +713,19 @@ class InicioActivity : Activity() {
         i.putExtra("ext", x.ext)
         i.putExtra("img", x.img)
         i.putExtra("extra", x.extra)
-        startActivity(i)
+        ir(i)
+    }
+
+    // Abre otra pantalla con un fundido suave
+    private fun ir(destino: Intent) {
+        startActivity(destino)
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     private fun abrirBrowse(modo: Int, buscar: Boolean) {
         val i = Intent(this, BrowseActivity::class.java)
         i.putExtra("modo", modo)
         i.putExtra("buscar", buscar)
-        startActivity(i)
+        ir(i)
     }
 }
