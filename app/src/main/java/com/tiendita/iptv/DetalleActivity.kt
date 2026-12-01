@@ -49,6 +49,18 @@ class DetalleActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        try {
+            construir()
+        } catch (e: Throwable) {
+            try {
+                Api.guardarFallo(applicationContext, e)
+            } catch (x: Throwable) {
+            }
+            finish()
+        }
+    }
+
+    private fun construir() {
         if (Api.base.isEmpty() && !Api.restaurar(this)) {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
