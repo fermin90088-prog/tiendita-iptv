@@ -213,8 +213,19 @@ class PlayerActivity : Activity() {
         }
 
         val http = OkHttpDataSource.Factory(Api.clienteReproductor).setUserAgent(Api.ua)
+        // Puntos 2 y 3: tope de memoria del colchón y límite de 1080p en aparatos flojos
+        val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val lowRam = am.isLowRamDevice || am.memoryClass <= 128
+        val conTope = lowRam || am.memoryClass <= 256
+        val topeMemoria = if (lowRam) 24 * 1024 * 1024 else if (am.memoryClass <= 256) 64 * 1024 * 1024 else C.LENGTH_UNSET
         val carga = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(if (vivo) 25000 else 40000, if (vivo) 60000 else 120000, 3000, 8000)
+            .setBufferDurationsMs(
+                if (vivo) (if (lowRam) 12000 else 25000) else (if (lowRam) 20000 else 40000),
+                if (vivo) (if (lowRam) 25000 else 45000) else (if (lowRam) 40000 else 90000),
+                2000, 5000,
+            )
+            .setTargetBufferBytes(topeMemoria)
+            .setPrioritizeTimeOverSizeThresholds(!conTope)
             .build()
         val ruedas = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
         val fuente = DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(8))
@@ -222,6 +233,9 @@ class PlayerActivity : Activity() {
             .setLoadControl(carga)
             .setMediaSourceFactory(fuente)
             .build()
+        if (lowRam || android.os.Build.MODEL in setOf("AFTSS", "AFTSSS")) {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(1920, 1080).build()
+        }
         vista.setKeepContentOnPlayerReset(true)
         player = p
         vista.player = p
@@ -229,12 +243,13 @@ class PlayerActivity : Activity() {
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(estado: Int) {
                 if (estado == Player.STATE_READY) {
+                    reintentosVod = 0
                     if (listoDesde == 0L) listoDesde = System.currentTimeMillis()
                     h.removeCallbacks(vigilante)
                 } else if (estado == Player.STATE_BUFFERING && vivo) {
                     // Si se queda cargando mas de 20 segundos sin dar error, se reconecta
                     h.removeCallbacks(vigilante)
-                    h.postDelayed(vigilante, 20000)
+                    h.postDelayed(vigilante, 12000)
                 } else if (estado == Player.STATE_ENDED && !vivo) {
                     guardar()
                     siguienteEpisodio()
@@ -244,8 +259,16 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                informarFallo(error)
                 if (vivo) {
                     reconectarVivo()
+                    return
+                }
+                // Película o serie: antes de pasar a otra señal se reintenta la misma hasta 2 veces (retoma por donde iba)
+                if (reintentosVod < 2) {
+                    reintentosVod++
+                    p.prepare()
+                    p.playWhenReady = true
                     return
                 }
                 val a = alt
@@ -417,6 +440,43 @@ class PlayerActivity : Activity() {
     }
 
     // Si el canal en directo se corta, vuelve a conectar solo (alternando los dos formatos) antes de rendirse.
+    private var reintentosVod = 0
+    private var ultimoInforme = 0L
+
+    // Punto 1: avisa de qué aparato falla y por qué (como mucho 1 aviso cada 20 s)
+    private fun informarFallo(error: PlaybackException) {
+        val ahora = System.currentTimeMillis()
+        if (ahora - ultimoInforme < 20000) return
+        ultimoInforme = ahora
+        val fmt = player?.videoFormat
+        val cuerpo = org.json.JSONObject()
+            .put("app", "tiendita-nueva")
+            .put("modelo", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+            .put("android", android.os.Build.VERSION.SDK_INT)
+            .put("error", error.errorCodeName)
+            .put("causa", error.cause?.javaClass?.simpleName ?: "?")
+            .put("mensaje", (error.cause?.message ?: error.message ?: "").take(160))
+            .put("vivo", vivo)
+            .put("intentos", intentos)
+            .put("tamano", if (fmt != null) fmt.width.toString() + "x" + fmt.height else "?")
+            .put("titulo", intent.getStringExtra("titulo") ?: "")
+            .toString()
+        Thread {
+            try {
+                val c = java.net.URL("https://hooks.glideapps.dev/wf/GWTT_khiQzWTkHZoxJi4XFYdYiVLaEzOlFR0W2kVP0-QKuyaAaIq3dJVDlJ22Qcg").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.connectTimeout = 5000
+                c.readTimeout = 5000
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(cuerpo.toByteArray()) }
+                c.responseCode
+                c.disconnect()
+            } catch (e: Exception) {
+            }
+        }.start()
+    }
+
     private fun reconectarVivo() {
         h.removeCallbacks(vigilante)
         val ahora = System.currentTimeMillis()
