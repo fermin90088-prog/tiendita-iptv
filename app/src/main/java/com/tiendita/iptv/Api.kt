@@ -347,6 +347,8 @@ object Api {
     // Numero de la ultima version publicada. Lee la redireccion de la pagina de releases (sin limites de la API) y,
     // si falla, pregunta a la API de GitHub.
     fun ultimaVersion(): Int? {
+        // Clon: no mira la versión de la app oficial (se instalaría encima de sí mismo); se actualiza con su propio enlace
+        return null
         try {
             val c = clienteReproductor.newBuilder().followRedirects(false).followSslRedirects(false).build()
             val req = Request.Builder().url("https://github.com/fermin90088-prog/tiendita-iptv/releases/latest").header("User-Agent", "Mozilla/5.0").build()
