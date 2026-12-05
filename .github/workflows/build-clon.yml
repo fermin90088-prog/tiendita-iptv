@@ -1,0 +1,54 @@
+name: Compilar APK clon (Nueva)
+
+on:
+  push:
+    branches: [clon-nuevo]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-clon
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Clave de firma (de los secretos del repositorio)
+        env:
+          K: ${{ secrets.TIENDITA_KEY_PEM_B64 }}
+          C: ${{ secrets.TIENDITA_CERT_PEM_B64 }}
+          STORE_PASS: ${{ secrets.TIENDITA_STORE_PASS }}
+        run: |
+          if [ -z "$K" ] || [ -z "$C" ] || [ -z "$STORE_PASS" ]; then
+            echo "Faltan los secretos de firma."
+            exit 1
+          fi
+          echo "$K" | base64 -d > key.pem
+          echo "$C" | base64 -d > cert.pem
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -name tiendita -out app/clave.p12 -passout env:STORE_PASS
+          rm -f key.pem cert.pem
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compilar
+        env:
+          STORE_PASS: ${{ secrets.TIENDITA_STORE_PASS }}
+        run: gradle assembleRelease -Pvc=${{ github.run_number }} --no-daemon
+      - name: Preparar APK
+        run: cp app/build/outputs/apk/release/app-release.apk tiendita-iptv-nueva.apk
+      - name: Publicar la APK del clon (no es la oficial y no cambia la última versión)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nueva
+          name: IPTV La Tiendita de Fer Nueva (para quienes no les va la oficial)
+          prerelease: true
+          make_latest: false
+          files: tiendita-iptv-nueva.apk
