@@ -2,7 +2,7 @@ name: Compilar APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, lista-megazord]
     paths-ignore:
       - 'servidores.json'
       - 'plataformas.json'
@@ -41,6 +41,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Fuente de la lista directa (viene de un secreto, nunca del codigo; solo fuera de main)
+        if: github.ref != 'refs/heads/main'
+        env:
+          FUENTE: ${{ secrets.MEGAZORD_FUENTE }}
+        run: |
+          if [ -n "$FUENTE" ]; then
+            B=$(echo "$FUENTE" | cut -d'|' -f1); U=$(echo "$FUENTE" | cut -d'|' -f2); P=$(echo "$FUENTE" | cut -d'|' -f3)
+            printf 'package com.tiendita.iptv\n\nobject Fuente {\n    const val base = "%s"\n    const val user = "%s"\n    const val pass = "%s"\n}\n' "$B" "$U" "$P" > app/src/main/java/com/tiendita/iptv/Fuente.kt
+          fi
 
       - name: Compilar
         env:

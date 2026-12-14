@@ -195,6 +195,8 @@ class BrowseActivity : Activity() {
             return
         }
 
+        if (intent.getBooleanExtra("mega", false)) Api.entrarMegazord()
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.TRANSPARENT)
@@ -378,6 +380,7 @@ class BrowseActivity : Activity() {
 
     override fun onDestroy() {
         reloj.removeCallbacks(chequeoDiario)
+        if (isFinishing && Api.mega) Api.salirMegazord()
         super.onDestroy()
     }
 

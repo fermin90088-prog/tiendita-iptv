@@ -272,6 +272,12 @@ class InicioActivity : Activity() {
                 lpc.setMargins(dp(4), 0, dp(4), 0)
                 cab.addView(c, lpc)
             }
+            if (Api.megazordDisponible()) {
+                val cm = boton("Lista Megazord", false) { abrirMega() }
+                val lpm = LinearLayout.LayoutParams(WI, WI)
+                lpm.setMargins(dp(4), 0, dp(4), 0)
+                cab.addView(cm, lpm)
+            }
         }
         cab.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val btnBuscar = boton("🔍", false) { abrirBrowse(1, true) }
@@ -294,7 +300,7 @@ class InicioActivity : Activity() {
             nav.orientation = LinearLayout.HORIZONTAL
             nav.setBackgroundResource(R.drawable.nav_bg)
             nav.setPadding(dp(6), dp(8), dp(6), dp(10))
-            val tabs = listOf("🏠" to "Inicio", "📺" to "TV", "🎬" to "Películas", "🍿" to "Series")
+            val tabs = listOf("🏠" to "Inicio", "📺" to "TV", "🎬" to "Películas", "🍿" to "Series") + (if (Api.megazordDisponible()) listOf("📡" to "Megazord") else emptyList())
             for (i in tabs.indices) {
                 val c = LinearLayout(this)
                 c.orientation = LinearLayout.VERTICAL
@@ -314,7 +320,7 @@ class InicioActivity : Activity() {
                 c.addView(lb)
                 c.isFocusable = true
                 c.isClickable = true
-                c.setOnClickListener { if (i > 0) abrirBrowse(i - 1, false) }
+                c.setOnClickListener { if (i == 4) abrirMega() else if (i > 0) abrirBrowse(i - 1, false) }
                 nav.addView(c, LinearLayout.LayoutParams(0, WI, 1f))
             }
             raiz.addView(nav, FrameLayout.LayoutParams(MI, WI, Gravity.BOTTOM))
@@ -721,6 +727,14 @@ class InicioActivity : Activity() {
     private fun ir(destino: Intent) {
         startActivity(destino)
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
+
+    private fun abrirMega() {
+        val i = Intent(this, BrowseActivity::class.java)
+        i.putExtra("modo", 0)
+        i.putExtra("buscar", false)
+        i.putExtra("mega", true)
+        ir(i)
     }
 
     private fun abrirBrowse(modo: Int, buscar: Boolean) {

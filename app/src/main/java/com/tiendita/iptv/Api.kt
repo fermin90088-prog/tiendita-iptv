@@ -386,6 +386,41 @@ object Api {
         }
     }
 
+    // ---- Lista directa de Megazord (version de prueba) ----
+    // La app entra con la cuenta de Megazord (viene de Fuente, que se rellena al compilar) y enseña sus categorias tal cual.
+    @Volatile
+    var mega = false
+    private var guardadoMega: Array<String>? = null
+    private var dominiosMega: List<String> = emptyList()
+
+    fun megazordDisponible(): Boolean = Fuente.base.isNotEmpty() && Fuente.user.isNotEmpty()
+
+    fun entrarMegazord() {
+        if (mega || !megazordDisponible()) return
+        guardadoMega = arrayOf(base, user, pass, hostXui)
+        dominiosMega = dominios
+        base = Fuente.base
+        user = Fuente.user
+        pass = Fuente.pass
+        hostXui = ""
+        dominios = listOf(base)
+        cacheTodos.clear()
+        mega = true
+    }
+
+    fun salirMegazord() {
+        if (!mega) return
+        guardadoMega?.let {
+            base = it[0]
+            user = it[1]
+            pass = it[2]
+            hostXui = it[3]
+        }
+        dominios = dominiosMega
+        cacheTodos.clear()
+        mega = false
+    }
+
     fun limpiarCache() {
         cacheTodos.clear()
         platListo = false
@@ -393,6 +428,7 @@ object Api {
 
     fun logout(ctx: Context) {
         Seguro.borrar(ctx)
+        mega = false
         base = ""
         cacheTodos.clear()
     }
@@ -403,6 +439,7 @@ object Api {
         try {
             return get(base + ruta, 12000)
         } catch (e: Exception) {
+            if (mega) throw e
             for (otro in (dominios + EMBEDDED).distinct().filter { it != base }) {
                 try {
                     val r = get(otro + ruta, 20000)
