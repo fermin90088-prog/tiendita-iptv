@@ -112,6 +112,7 @@ class InicioActivity : Activity() {
         t.gravity = Gravity.CENTER
         t.setPadding(dp(if (movil) 18 else 26), dp(if (movil) 11 else 13), dp(if (movil) 18 else 26), dp(if (movil) 11 else 13))
         t.setBackgroundResource(if (principal) R.drawable.boton else R.drawable.chip)
+        t.minimumHeight = dp(if (movil) 48 else 52)
         t.isFocusable = true
         t.isClickable = true
         t.setOnClickListener { accion() }
@@ -139,7 +140,7 @@ class InicioActivity : Activity() {
             finish()
             return
         }
-        movil = resources.configuration.screenWidthDp < 600
+        movil = Aparato.compacto(this)
         lado = dp(if (movil) 16 else 44)
 
         val raiz = FrameLayout(this)

@@ -202,7 +202,7 @@ class BrowseActivity : Activity() {
         root.setBackgroundColor(Color.TRANSPARENT)
         root.setPadding(dp(24), dp(12), dp(24), dp(8))
 
-        esMovil = resources.configuration.screenWidthDp < 600
+        esMovil = Aparato.compacto(this)
         val movil = esMovil
         root.setPadding(dp(if (movil) 12 else 24), dp(if (movil) 8 else 12), dp(if (movil) 12 else 24), dp(8))
 

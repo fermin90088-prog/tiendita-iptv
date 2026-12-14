@@ -75,7 +75,7 @@ class DetalleActivity : Activity() {
             intent.getStringExtra("extra") ?: ""
         )
         nombreSerie = item.name
-        val movil = resources.configuration.screenWidthDp < 600
+        val movil = Aparato.compacto(this)
 
         val raiz = FrameLayout(this)
         raiz.setBackgroundColor(Color.parseColor("#070B18"))
